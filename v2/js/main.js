@@ -16,6 +16,7 @@ const ARENAS = [
   { id: 3, name: 'Twin Pillars',         desc: 'Staggered diagonal slabs built for wall-pinning' },
   { id: 4, name: 'Shattered Labyrinth',  desc: 'Multi-corridor ruins for multi-front encirclements' },
   { id: 5, name: 'Prism Crucible',       desc: 'Twin V-anvils & crescent pillars built for wall-pin crushes' },
+  { id: 6, name: 'Prism Crown',          desc: 'Octagonal royal crystal sanctuary with 4 refraction gates' },
 ];
 
 const DIFFS = [
@@ -58,13 +59,16 @@ class PrismSandsApp {
 
     // Input state
     this.keys = new Set();
-    this.mouseWorld = { x: WORLD_W * 0.25, y: WORLD_H * 0.5, active: false };
+    this.mouseDown = false;
+    this.mouseWorld = { x: WORLD_W * 0.25, y: 386, active: false };
     this.cursors = [
-      { x: 160, y: 360 },
-      { x: 1120, y: 360 },
-      { x: 160, y: 565 },
-      { x: 1120, y: 565 },
+      { x: 160, y: 386 },
+      { x: 1120, y: 386 },
+      { x: 160, y: 577 },
+      { x: 1120, y: 577 },
     ];
+    this.victorySlowMoTimer = 0;
+    this.pendingWinner = -1;
 
     // Timing & honest unclamped FPS telemetry
     this.lastFrameTime = performance.now();
@@ -146,9 +150,9 @@ class PrismSandsApp {
     this.btnNextArena = document.getElementById('btn-next-arena');
     this.btnGoMenu = document.getElementById('btn-go-menu');
 
-    // Pre-create 4 pooled floating crush callout badges (zero DOM churn)
+    // Pre-create 2 pooled floating crush callout badges (de-clustered, zero overlap!)
     this.calloutPool = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 2; i++) {
       const el = document.createElement('div');
       el.className = 'crush-callout';
       el.style.display = 'none';
@@ -211,17 +215,21 @@ class PrismSandsApp {
     const seed = ((Date.now() ^ (Math.random() * 0xFFFFFF)) >>> 0) || 1337;
     this.wasm._init_match(this.modeIdx, this.arenaId, aiMask, this.aiDiff, seed, this.matchSeconds);
     this.renderer.clearTrails();
+    this.victorySlowMoTimer = 0;
+    this.pendingWinner = -1;
 
     const heap = this.wasm.HEAPF32;
     const ptr = this.wasm._get_players_ptr() >> 2;
     for (let p = 0; p < 4; p++) {
-      this.cursors[p].x = heap[ptr + p * 12 + 0];
-      this.cursors[p].y = heap[ptr + p * 12 + 1];
+      this.cursors[p].x = heap[ptr + p * 14 + 0];
+      this.cursors[p].y = heap[ptr + p * 14 + 1];
     }
     this.mouseWorld.x = this.cursors[0].x;
     this.mouseWorld.y = this.cursors[0].y;
 
     this.state = 'playing';
+    this.encBanner.textContent = '⚡ ENCIRCLEMENT CRUSH ⚡';
+    this.encBanner.classList.remove('active');
     this.menuOverlay.classList.remove('visible');
     this.pauseOverlay.classList.remove('visible');
     this.gameoverOverlay.classList.remove('visible');
@@ -245,7 +253,7 @@ class PrismSandsApp {
       el.className = 'cursor-tag';
       el.style.color = FACTION_COLORS[p].hex;
       el.style.borderColor = FACTION_COLORS[p].hex;
-      const isAI = heap[ptr + p * 12 + 7] > 0.5;
+      const isAI = heap[ptr + p * 14 + 7] > 0.5;
       const teamTag = this.modeIdx === 3 ? (p < 2 ? ' T1' : ' T2') : '';
       el.textContent = isAI ? `AI${p + 1}${teamTag}` : `P${p + 1}${teamTag}`;
       if (p >= mode.players) el.style.display = 'none';
@@ -314,15 +322,18 @@ class PrismSandsApp {
       const nx = (clientX - rect.left) / rect.width;
       const ny = (clientY - rect.top) / rect.height;
       this.mouseWorld.x = Math.max(12, Math.min(WORLD_W - 12, nx * WORLD_W));
-      this.mouseWorld.y = Math.max(12, Math.min(WORLD_H - 12, ny * WORLD_H));
+      this.mouseWorld.y = Math.max(64, Math.min(WORLD_H - 12, ny * WORLD_H));
       this.mouseWorld.active = true;
     };
 
     this.canvas.addEventListener('pointermove', (e) => updatePointer(e.clientX, e.clientY));
     this.canvas.addEventListener('pointerdown', (e) => {
       this.audio.unlock();
+      if (e.button === 0) this.mouseDown = true;
       updatePointer(e.clientX, e.clientY);
     });
+    window.addEventListener('pointerup', () => { this.mouseDown = false; });
+    window.addEventListener('blur', () => { this.mouseDown = false; this.keys.clear(); });
 
     window.addEventListener('keydown', (e) => {
       const code = e.code;
@@ -454,9 +465,10 @@ class PrismSandsApp {
     const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
 
     for (let p = 0; p < mode.players; p++) {
-      const isAI = heap[ptr + p * 12 + 7] > 0.5;
+      const isAI = heap[ptr + p * 14 + 7] > 0.5;
       if (isAI) continue;
 
+      let surgeWanted = false;
       if (p === 0) {
         let kx = 0, ky = 0;
         const allowWasdP1 = (this.lobbyTab === 'sp') || (mode.players <= 2);
@@ -466,11 +478,12 @@ class PrismSandsApp {
           if (this.keys.has('KeyW')) ky -= 1;
           if (this.keys.has('KeyS')) ky += 1;
         }
+        surgeWanted = this.mouseDown || (allowWasdP1 && (this.keys.has('Space') || this.keys.has('ShiftLeft')));
         if (kx !== 0 || ky !== 0) {
           const len = Math.hypot(kx, ky);
           const spd = baseSpeed * (this.keys.has('ShiftLeft') ? boostMult : 1.0);
           this.cursors[0].x = Math.max(12, Math.min(WORLD_W - 12, this.cursors[0].x + (kx / len) * spd * dt));
-          this.cursors[0].y = Math.max(12, Math.min(WORLD_H - 12, this.cursors[0].y + (ky / len) * spd * dt));
+          this.cursors[0].y = Math.max(64, Math.min(WORLD_H - 12, this.cursors[0].y + (ky / len) * spd * dt));
           this.mouseWorld.active = false;
         } else if (this.mouseWorld.active) {
           this.cursors[0].x = this.mouseWorld.x;
@@ -482,11 +495,12 @@ class PrismSandsApp {
         if (this.keys.has('ArrowRight')) kx += 1;
         if (this.keys.has('ArrowUp')) ky -= 1;
         if (this.keys.has('ArrowDown')) ky += 1;
+        surgeWanted = this.keys.has('ShiftRight') || this.keys.has('Enter');
         if (kx !== 0 || ky !== 0) {
           const len = Math.hypot(kx, ky);
-          const spd = baseSpeed * (this.keys.has('ShiftRight') ? boostMult : 1.0);
+          const spd = baseSpeed * (surgeWanted ? boostMult : 1.0);
           this.cursors[1].x = Math.max(12, Math.min(WORLD_W - 12, this.cursors[1].x + (kx / len) * spd * dt));
-          this.cursors[1].y = Math.max(12, Math.min(WORLD_H - 12, this.cursors[1].y + (ky / len) * spd * dt));
+          this.cursors[1].y = Math.max(64, Math.min(WORLD_H - 12, this.cursors[1].y + (ky / len) * spd * dt));
         }
       } else if (p === 2) {
         let kx = 0, ky = 0;
@@ -494,11 +508,12 @@ class PrismSandsApp {
         if (this.keys.has('KeyD')) kx += 1;
         if (this.keys.has('KeyW')) ky -= 1;
         if (this.keys.has('KeyS')) ky += 1;
+        surgeWanted = this.keys.has('ShiftLeft');
         if (kx !== 0 || ky !== 0) {
           const len = Math.hypot(kx, ky);
-          const spd = baseSpeed * (this.keys.has('ShiftLeft') ? boostMult : 1.0);
+          const spd = baseSpeed * (surgeWanted ? boostMult : 1.0);
           this.cursors[2].x = Math.max(12, Math.min(WORLD_W - 12, this.cursors[2].x + (kx / len) * spd * dt));
-          this.cursors[2].y = Math.max(12, Math.min(WORLD_H - 12, this.cursors[2].y + (ky / len) * spd * dt));
+          this.cursors[2].y = Math.max(64, Math.min(WORLD_H - 12, this.cursors[2].y + (ky / len) * spd * dt));
         }
       } else if (p === 3) {
         let kx = 0, ky = 0;
@@ -506,11 +521,12 @@ class PrismSandsApp {
         if (this.keys.has('KeyL')) kx += 1;
         if (this.keys.has('KeyI')) ky -= 1;
         if (this.keys.has('KeyK')) ky += 1;
+        surgeWanted = this.keys.has('Space');
         if (kx !== 0 || ky !== 0) {
           const len = Math.hypot(kx, ky);
-          const spd = baseSpeed * (this.keys.has('Space') ? boostMult : 1.0);
+          const spd = baseSpeed * (surgeWanted ? boostMult : 1.0);
           this.cursors[3].x = Math.max(12, Math.min(WORLD_W - 12, this.cursors[3].x + (kx / len) * spd * dt));
-          this.cursors[3].y = Math.max(12, Math.min(WORLD_H - 12, this.cursors[3].y + (ky / len) * spd * dt));
+          this.cursors[3].y = Math.max(64, Math.min(WORLD_H - 12, this.cursors[3].y + (ky / len) * spd * dt));
         }
       }
 
@@ -518,14 +534,16 @@ class PrismSandsApp {
       if (gp && gp.axes && gp.axes.length >= 2) {
         const ax = Math.abs(gp.axes[0]) > 0.16 ? gp.axes[0] : 0;
         const ay = Math.abs(gp.axes[1]) > 0.16 ? gp.axes[1] : 0;
+        if (gp.buttons[0]?.pressed || gp.buttons[7]?.pressed) surgeWanted = true;
         if (ax !== 0 || ay !== 0) {
-          const spd = baseSpeed * (gp.buttons[0]?.pressed ? boostMult : 1.0);
+          const spd = baseSpeed * (surgeWanted ? boostMult : 1.0);
           this.cursors[p].x = Math.max(12, Math.min(WORLD_W - 12, this.cursors[p].x + ax * spd * dt));
-          this.cursors[p].y = Math.max(12, Math.min(WORLD_H - 12, this.cursors[p].y + ay * spd * dt));
+          this.cursors[p].y = Math.max(64, Math.min(WORLD_H - 12, this.cursors[p].y + ay * spd * dt));
         }
       }
 
       this.wasm._set_cursor(p, this.cursors[p].x, this.cursors[p].y);
+      this.wasm._set_surge(p, surgeWanted ? 1 : 0);
     }
   }
 
@@ -539,18 +557,18 @@ class PrismSandsApp {
       for (let p = 0; p < mode.players; p++) {
         const el = this.cursorLabelEls[p];
         if (!el) continue;
-        const alive = heap[ptr + p * 12 + 2];
+        const alive = heap[ptr + p * 14 + 2];
         if (alive <= 0) {
           el.style.display = 'none';
           continue;
         }
         el.style.display = 'block';
-        el.style.left = `${(heap[ptr + p * 12 + 0] / WORLD_W) * 100}%`;
-        el.style.top = `${(heap[ptr + p * 12 + 1] / WORLD_H) * 100}%`;
+        el.style.left = `${(heap[ptr + p * 14 + 0] / WORLD_W) * 100}%`;
+        el.style.top = `${(heap[ptr + p * 14 + 1] / WORLD_H) * 100}%`;
       }
     }
 
-    // Update pooled floating crush multiplier callouts above active encirclement hotspots
+    // Update de-clustered tiered floating crush callouts (max 2 well-spaced pills!)
     const hsPtr = this.wasm._get_hotspots_ptr() >> 2;
     const hsCount = this.wasm._get_hotspots_count();
     let used = 0;
@@ -558,15 +576,22 @@ class PrismSandsApp {
       const b = hsPtr + i * 6;
       const inten = heap[b + 3];
       const maxMult = heap[b + 4];
-      if (inten < 0.35 || maxMult < 3.5) continue;
+      if (inten < 0.32 || maxMult < 2.2) continue;
       const wallPin = heap[b + 5] > 0.5;
       const el = this.calloutPool[used++];
-      const multStr = maxMult >= 9.0 ? '×9.5' : (maxMult >= 6.0 ? '×6.5' : '×4');
-      el.textContent = wallPin ? `${multStr} WALL PIN!` : `${multStr} CRUSH!`;
-      el.className = 'crush-callout' + (maxMult >= 6.0 ? ' hot' : '');
+      if (maxMult >= 5.5) {
+        el.textContent = wallPin ? '×6 WALL PIN!' : '×6 CRUSH!';
+        el.className = 'crush-callout hot';
+      } else if (maxMult >= 4.0) {
+        el.textContent = wallPin ? '×4.2 WALL PIN!' : '×4.2 CRUSH!';
+        el.className = 'crush-callout hot';
+      } else {
+        el.textContent = '×2.4 FLANK';
+        el.className = 'crush-callout';
+      }
       el.style.display = 'block';
       el.style.left = `${(heap[b + 0] / WORLD_W) * 100}%`;
-      el.style.top = `${((heap[b + 1] - heap[b + 2] * 0.72) / WORLD_H) * 100}%`;
+      el.style.top = `${Math.max(10, ((heap[b + 1] - heap[b + 2] * 0.72) / WORLD_H) * 100)}%`;
     }
     for (let k = used; k < this.calloutPool.length; k++) {
       this.calloutPool[k].style.display = 'none';
@@ -591,7 +616,7 @@ class PrismSandsApp {
     let totalAlive = 0;
     const counts = [];
     for (let p = 0; p < mode.players; p++) {
-      const c = Math.round(heap[ptr + p * 12 + 2]);
+      const c = Math.round(heap[ptr + p * 14 + 2]);
       counts.push(c);
       totalAlive += c;
     }
@@ -655,7 +680,7 @@ class PrismSandsApp {
   }
 
   _makePlayerCard(p, heap, ptr, count) {
-    const isAI = heap[ptr + p * 12 + 7] > 0.5;
+    const isAI = heap[ptr + p * 14 + 7] > 0.5;
     const card = document.createElement('div');
     card.className = 'hud-player-card';
     card.style.borderColor = FACTION_COLORS[p].hex;
@@ -698,7 +723,7 @@ class PrismSandsApp {
         if (this.lobbyTab === 'mp') { this.mpScores[2]++; this.mpScores[3]++; }
       }
     } else if (winner >= 0 && winner < 4) {
-      const isAI = heap[ptr + winner * 12 + 7] > 0.5;
+      const isAI = heap[ptr + winner * 14 + 7] > 0.5;
       titleColor = FACTION_COLORS[winner].hex;
       if (this.lobbyTab === 'sp') {
         playerWon = (winner === 0);
@@ -736,7 +761,7 @@ class PrismSandsApp {
     let totalEncKills = 0;
     let rowsHtml = '';
     for (let p = 0; p < mode.players; p++) {
-      const b = ptr + p * 12;
+      const b = ptr + p * 14;
       const alive = Math.round(heap[b + 2]);
       const kills = Math.round(heap[b + 4]);
       const encKills = Math.round(heap[b + 5]);
@@ -786,20 +811,33 @@ class PrismSandsApp {
 
     if (this.wasm && this.renderer) {
       if (this.state === 'playing' || this.state === 'menu') {
-        if (this.state === 'playing') {
+        if (this.state === 'playing' && this.victorySlowMoTimer <= 0) {
           this._updateHumanInputs(simDt);
         }
-        this.wasm._step_sim(simDt);
+        const stepDt = (this.state === 'playing' && this.victorySlowMoTimer > 0) ? (simDt * 0.22) : simDt;
+        this.wasm._step_sim(stepDt);
 
         if (this.state === 'playing') {
           this.audio.update(
             this.wasm._get_encirclement_intensity(),
             this.wasm._get_recent_kills(),
-            this.wasm._get_recent_enc_kills()
+            this.wasm._get_recent_enc_kills(),
+            this.wasm._get_any_surge_active() > 0
           );
-          const winner = this.wasm._get_winner();
-          if (winner >= 0) {
-            this._handleGameOver(winner);
+          if (this.victorySlowMoTimer > 0) {
+            this.victorySlowMoTimer -= realDt;
+            if (this.victorySlowMoTimer <= 0) {
+              this._handleGameOver(this.pendingWinner);
+            }
+          } else {
+            const winner = this.wasm._get_winner();
+            if (winner >= 0) {
+              // Dramatic 1.35s Championship Victory Slow-Mo Climax!
+              this.pendingWinner = winner;
+              this.victorySlowMoTimer = 1.35;
+              this.encBanner.textContent = '✨ CHAMPIONSHIP FINISH! ✨';
+              this.encBanner.classList.add('active');
+            }
           }
         } else if (this.state === 'menu') {
           if (this.wasm._get_winner() >= 0) {
@@ -831,7 +869,7 @@ class PrismSandsApp {
     const n = MODES[this.modeIdx].players;
     const out = [];
     for (let p = 0; p < n; p++) {
-      out.push(Math.round(heap[ptr + p * 12 + 2]));
+      out.push(Math.round(heap[ptr + p * 14 + 2]));
     }
     return out;
   }
@@ -839,7 +877,7 @@ class PrismSandsApp {
   _exposeDebugHook() {
     const app = this;
     window.__SAND_SWARM__ = {
-      get version() { return 'v2-r2'; },
+      get version() { return 'v2-r3'; },
       get title() { return 'PRISM SANDS'; },
       get mode() { return MODES[app.modeIdx].id; },
       get state() { return app.state; },

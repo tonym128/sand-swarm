@@ -8,6 +8,10 @@ namespace {
 
 constexpr float WORLD_W = 1280.0f;
 constexpr float WORLD_H = 720.0f;
+constexpr float TOP_MARGIN = 64.0f; // Clean safe-zone below the floating top HUD bar
+constexpr float SIDE_MARGIN = 12.0f;
+constexpr float BOTTOM_MARGIN = 12.0f;
+
 constexpr int MAX_PLAYERS = 4;
 constexpr int MAX_GRAINS = 4800;
 constexpr int MAX_OBSTACLES = 32;
@@ -17,7 +21,7 @@ constexpr int MAX_SHOCKWAVES = 24;
 
 constexpr int GRID_W = 64;
 constexpr int GRID_H = 36;
-constexpr float CELL_SIZE = 20.0f; // 64*20=1280, 36*20=720
+constexpr float CELL_SIZE = 20.0f;
 constexpr int GRID_CELLS = GRID_W * GRID_H;
 
 constexpr float PI = 3.14159265358979323846f;
@@ -39,10 +43,10 @@ struct Grain {
 struct Obstacle {
     float type;   // 0 = rounded OBB, 1 = circle pillar
     float x, y;
-    float hx, hy; // half extents (or radius in hx, hy)
+    float hx, hy;
     float angle;
-    float height; // 2.5D extrusion height
-    float bevel;  // corner radius for OBB
+    float height;
+    float bevel;
     float cosA, sinA;
 };
 
@@ -51,7 +55,7 @@ struct Spark {
     float vx, vy;
     float life;
     float maxLife;
-    float colorIdx; // 0..3 player color, 4 = white-hot encirclement spark
+    float colorIdx;
 };
 
 struct Shockwave {
@@ -60,29 +64,32 @@ struct Shockwave {
     float maxRadius;
     float life;
     float maxLife;
-    float colorIdx; // 0..3 faction, 4 = incandescent gold/white crush
+    float colorIdx;
 };
 
 struct Player {
-    float cx, cy;       // cursor pos
-    float vx, vy;
+    float cx, cy;
     float centroidX, centroidY;
     float avgHeat;
     float stuckTimer;
     float flankSign;
     float aiPhase;
+    // Round 3: Cooldown-gated Prism Surge (pure direct-pull overdrive, zero pathfinding)
+    float surgeEnergy;     // 0.0 .. 1.0
+    float surgeCooldown;   // > 0 if overheated
+    int surgeWanted;       // input flag from human or AI
+    int surgeActive;       // 1 if currently surging
     int aliveCount;
     int initialCount;
     int kills;
     int encirclementKills;
     int team;
     int isAI;
-    int aiDifficulty;   // 0=Chill, 1=Tactical, 2=Apex
+    int aiDifficulty;
     int active;
     int eliminated;
 };
 
-// Simulation state
 Grain g_grains[MAX_GRAINS];
 int g_grainCount = 0;
 
@@ -97,45 +104,41 @@ int g_shockCursor = 0;
 
 Player g_players[MAX_PLAYERS];
 
-// Spatial hash linked list
 int g_cellHead[GRID_CELLS];
 int g_grainNext[MAX_GRAINS];
 
 // Flat export buffers for zero-copy JS / WebGL2 reads
-// Render grains: 8 floats per alive grain [x, y, vx, vy, z, heat, hpNorm, ownerAndSeed]
 float g_renderGrains[MAX_GRAINS * 8];
 int g_renderGrainCount = 0;
 
-// Render sparks: 6 floats per active spark [x, y, vx, vy, lifeNorm, colorIdx]
 float g_renderSparks[MAX_SPARKS * 6];
 int g_renderSparkCount = 0;
 
-// Render shockwaves: 5 floats per active shockwave [x, y, radius, lifeNorm, colorIdx]
 float g_renderShockwaves[MAX_SHOCKWAVES * 5];
 int g_renderShockwaveCount = 0;
 
-// Render obstacles: 8 floats per obstacle [type, x, y, hx, hy, angle, height, bevel]
 float g_renderObstacles[MAX_OBSTACLES * 8];
 
-// Encirclement hotspots: 6 floats per hotspot [x, y, radius, intensity, maxMult, wallPinned]
+// Hotspots: 6 floats [x, y, radius, intensity, maxMult, wallPinned]
 float g_hotspots[MAX_HOTSPOTS * 6];
 int g_hotspotCount = 0;
 
-// Player stats export: 12 floats per player
-// [cx, cy, alive, initial, kills, encKills, team, isAI, active, avgHeat, centroidX, centroidY]
-float g_playerExport[MAX_PLAYERS * 12];
+// Player export: 14 floats per player
+// [0:cx, 1:cy, 2:alive, 3:initial, 4:kills, 5:encKills, 6:team, 7:isAI,
+//  8:active, 9:avgHeat, 10:centroidX, 11:centroidY, 12:surgeEnergy, 13:surgeState (0=ready,1=active,-1=overheat)]
+float g_playerExport[MAX_PLAYERS * 14];
 
-// Match state
-int g_mode = 0;         // 0=1v1, 1=3p, 2=4p, 3=2v2
+int g_mode = 0;
 int g_arenaId = 0;
 float g_matchTime = 0.0f;
 float g_maxMatchTime = 150.0f;
-int g_winner = -1;      // -1=playing, 0..3=player/team winner, 4=draw
+int g_winner = -1;
 float g_encirclementIntensity = 0.0f;
 float g_screenShake = 0.0f;
 float g_cameraPunch = 0.0f;
 int g_recentKills = 0;
 int g_recentEncKills = 0;
+int g_anySurgeActive = 0;
 float g_shockwaveCooldown = 0.0f;
 uint32_t g_rngState = 0x12345678u;
 
@@ -211,71 +214,98 @@ void spawnShockwave(float x, float y, float maxRadius, float duration, float col
     sw.colorIdx = colorIdx;
 }
 
+void spawnSpark(float x, float y, float vx, float vy, float life, float colorIdx) {
+    Spark& s = g_sparks[g_sparkCursor];
+    g_sparkCursor = (g_sparkCursor + 1) % MAX_SPARKS;
+    s.x = x;
+    s.y = y;
+    s.vx = vx;
+    s.vy = vy;
+    s.life = life;
+    s.maxLife = life;
+    s.colorIdx = colorIdx;
+}
+
+// Center of playable safe zone: x=640, y=386 (since playable y is [64, 708])
 void buildArena(int arenaId) {
     g_obstacleCount = 0;
-    g_arenaId = arenaId % 6;
+    g_arenaId = arenaId % 7;
     if (g_arenaId < 0) g_arenaId = 0;
 
+    constexpr float CY = 386.0f;
+
     switch (g_arenaId) {
-        case 0: // Prism Split: central diamond monolith + flanking crystal pillars
-            addObstacleBox(640.0f, 360.0f, 62.0f, 62.0f, 45.0f, 46.0f, 10.0f);
-            addObstacleCircle(380.0f, 215.0f, 36.0f, 36.0f);
-            addObstacleCircle(900.0f, 505.0f, 36.0f, 36.0f);
-            addObstacleCircle(380.0f, 505.0f, 30.0f, 32.0f);
-            addObstacleCircle(900.0f, 215.0f, 30.0f, 32.0f);
-            addObstacleBox(640.0f, 128.0f, 68.0f, 16.0f, 0.0f, 28.0f, 7.0f);
-            addObstacleBox(640.0f, 592.0f, 68.0f, 16.0f, 0.0f, 28.0f, 7.0f);
+        case 0: // Prism Split
+            addObstacleBox(640.0f, CY, 60.0f, 60.0f, 45.0f, 46.0f, 10.0f);
+            addObstacleCircle(380.0f, 245.0f, 35.0f, 36.0f);
+            addObstacleCircle(900.0f, 527.0f, 35.0f, 36.0f);
+            addObstacleCircle(380.0f, 527.0f, 29.0f, 32.0f);
+            addObstacleCircle(900.0f, 245.0f, 29.0f, 32.0f);
+            addObstacleBox(640.0f, 162.0f, 66.0f, 15.0f, 0.0f, 28.0f, 7.0f);
+            addObstacleBox(640.0f, 610.0f, 66.0f, 15.0f, 0.0f, 28.0f, 7.0f);
             break;
 
-        case 1: // Hourglass Gorge: angled choke wedges + twin flank pillars
-            addObstacleBox(515.0f, 222.0f, 100.0f, 20.0f, 30.0f, 40.0f, 8.0f);
-            addObstacleBox(765.0f, 222.0f, 100.0f, 20.0f, -30.0f, 40.0f, 8.0f);
-            addObstacleBox(515.0f, 498.0f, 100.0f, 20.0f, -30.0f, 40.0f, 8.0f);
-            addObstacleBox(765.0f, 498.0f, 100.0f, 20.0f, 30.0f, 40.0f, 8.0f);
-            addObstacleCircle(285.0f, 360.0f, 40.0f, 34.0f);
-            addObstacleCircle(995.0f, 360.0f, 40.0f, 34.0f);
+        case 1: // Hourglass Gorge
+            addObstacleBox(515.0f, 256.0f, 98.0f, 19.0f, 30.0f, 40.0f, 8.0f);
+            addObstacleBox(765.0f, 256.0f, 98.0f, 19.0f, -30.0f, 40.0f, 8.0f);
+            addObstacleBox(515.0f, 516.0f, 98.0f, 19.0f, -30.0f, 40.0f, 8.0f);
+            addObstacleBox(765.0f, 516.0f, 98.0f, 19.0f, 30.0f, 40.0f, 8.0f);
+            addObstacleCircle(285.0f, CY, 38.0f, 34.0f);
+            addObstacleCircle(995.0f, CY, 38.0f, 34.0f);
             break;
 
-        case 2: // Citadel Ring: 4 gate walls forming a central sanctuary with 4 entrances
-            addObstacleBox(515.0f, 240.0f, 76.0f, 17.0f, -36.0f, 42.0f, 7.0f);
-            addObstacleBox(765.0f, 240.0f, 76.0f, 17.0f, 36.0f, 42.0f, 7.0f);
-            addObstacleBox(515.0f, 480.0f, 76.0f, 17.0f, 36.0f, 42.0f, 7.0f);
-            addObstacleBox(765.0f, 480.0f, 76.0f, 17.0f, -36.0f, 42.0f, 7.0f);
-            addObstacleCircle(640.0f, 360.0f, 32.0f, 50.0f);
-            addObstacleBox(235.0f, 360.0f, 17.0f, 78.0f, 0.0f, 30.0f, 7.0f);
-            addObstacleBox(1045.0f, 360.0f, 17.0f, 78.0f, 0.0f, 30.0f, 7.0f);
+        case 2: // Citadel Ring
+            addObstacleBox(515.0f, 272.0f, 74.0f, 16.0f, -36.0f, 42.0f, 7.0f);
+            addObstacleBox(765.0f, 272.0f, 74.0f, 16.0f, 36.0f, 42.0f, 7.0f);
+            addObstacleBox(515.0f, 500.0f, 74.0f, 16.0f, 36.0f, 42.0f, 7.0f);
+            addObstacleBox(765.0f, 500.0f, 74.0f, 16.0f, -36.0f, 42.0f, 7.0f);
+            addObstacleCircle(640.0f, CY, 32.0f, 50.0f);
+            addObstacleBox(235.0f, CY, 16.0f, 74.0f, 0.0f, 30.0f, 7.0f);
+            addObstacleBox(1045.0f, CY, 16.0f, 74.0f, 0.0f, 30.0f, 7.0f);
             break;
 
-        case 3: // Twin Pillars: staggered diagonal slabs for sweeping flanks & wall-pins
-            addObstacleBox(440.0f, 278.0f, 106.0f, 22.0f, -24.0f, 42.0f, 8.0f);
-            addObstacleBox(840.0f, 442.0f, 106.0f, 22.0f, -24.0f, 42.0f, 8.0f);
-            addObstacleBox(440.0f, 492.0f, 70.0f, 18.0f, 24.0f, 32.0f, 7.0f);
-            addObstacleBox(840.0f, 228.0f, 70.0f, 18.0f, 24.0f, 32.0f, 7.0f);
-            addObstacleCircle(640.0f, 360.0f, 28.0f, 44.0f);
-            addObstacleCircle(640.0f, 152.0f, 26.0f, 30.0f);
-            addObstacleCircle(640.0f, 568.0f, 26.0f, 30.0f);
+        case 3: // Twin Pillars
+            addObstacleBox(440.0f, 308.0f, 102.0f, 21.0f, -24.0f, 42.0f, 8.0f);
+            addObstacleBox(840.0f, 464.0f, 102.0f, 21.0f, -24.0f, 42.0f, 8.0f);
+            addObstacleBox(440.0f, 514.0f, 68.0f, 17.0f, 24.0f, 32.0f, 7.0f);
+            addObstacleBox(840.0f, 258.0f, 68.0f, 17.0f, 24.0f, 32.0f, 7.0f);
+            addObstacleCircle(640.0f, CY, 28.0f, 44.0f);
+            addObstacleCircle(640.0f, 185.0f, 25.0f, 30.0f);
+            addObstacleCircle(640.0f, 587.0f, 25.0f, 30.0f);
             break;
 
-        case 4: // Shattered Labyrinth: multi-corridor prism ruins for chaotic FFA ambushes
-            addObstacleBox(640.0f, 360.0f, 90.0f, 16.0f, 0.0f, 44.0f, 6.0f);
-            addObstacleBox(640.0f, 360.0f, 16.0f, 86.0f, 0.0f, 44.0f, 6.0f);
-            addObstacleBox(360.0f, 205.0f, 66.0f, 16.0f, 0.0f, 34.0f, 6.0f);
-            addObstacleBox(920.0f, 205.0f, 66.0f, 16.0f, 0.0f, 34.0f, 6.0f);
-            addObstacleBox(360.0f, 515.0f, 66.0f, 16.0f, 0.0f, 34.0f, 6.0f);
-            addObstacleBox(920.0f, 515.0f, 66.0f, 16.0f, 0.0f, 34.0f, 6.0f);
-            addObstacleCircle(330.0f, 360.0f, 28.0f, 36.0f);
-            addObstacleCircle(950.0f, 360.0f, 28.0f, 36.0f);
+        case 4: // Shattered Labyrinth
+            addObstacleBox(640.0f, CY, 88.0f, 16.0f, 0.0f, 44.0f, 6.0f);
+            addObstacleBox(640.0f, CY, 16.0f, 82.0f, 0.0f, 44.0f, 6.0f);
+            addObstacleBox(360.0f, 240.0f, 64.0f, 15.0f, 0.0f, 34.0f, 6.0f);
+            addObstacleBox(920.0f, 240.0f, 64.0f, 15.0f, 0.0f, 34.0f, 6.0f);
+            addObstacleBox(360.0f, 532.0f, 64.0f, 15.0f, 0.0f, 34.0f, 6.0f);
+            addObstacleBox(920.0f, 532.0f, 64.0f, 15.0f, 0.0f, 34.0f, 6.0f);
+            addObstacleCircle(330.0f, CY, 27.0f, 36.0f);
+            addObstacleCircle(950.0f, CY, 27.0f, 36.0f);
             break;
 
-        case 5: // Prism Crucible: twin V-anvils + flanking crescent pillars for epic wall-pin crushes
-            addObstacleBox(460.0f, 360.0f, 20.0f, 92.0f, 18.0f, 44.0f, 8.0f);
-            addObstacleBox(820.0f, 360.0f, 20.0f, 92.0f, -18.0f, 44.0f, 8.0f);
-            addObstacleCircle(640.0f, 195.0f, 34.0f, 38.0f);
-            addObstacleCircle(640.0f, 525.0f, 34.0f, 38.0f);
-            addObstacleBox(265.0f, 210.0f, 54.0f, 16.0f, -35.0f, 30.0f, 6.0f);
-            addObstacleBox(1015.0f, 210.0f, 54.0f, 16.0f, 35.0f, 30.0f, 6.0f);
-            addObstacleBox(265.0f, 510.0f, 54.0f, 16.0f, 35.0f, 30.0f, 6.0f);
-            addObstacleBox(1015.0f, 510.0f, 54.0f, 16.0f, -35.0f, 30.0f, 6.0f);
+        case 5: // Prism Crucible
+            addObstacleBox(460.0f, CY, 20.0f, 88.0f, 18.0f, 44.0f, 8.0f);
+            addObstacleBox(820.0f, CY, 20.0f, 88.0f, -18.0f, 44.0f, 8.0f);
+            addObstacleCircle(640.0f, 224.0f, 32.0f, 38.0f);
+            addObstacleCircle(640.0f, 548.0f, 32.0f, 38.0f);
+            addObstacleBox(265.0f, 240.0f, 52.0f, 15.0f, -35.0f, 30.0f, 6.0f);
+            addObstacleBox(1015.0f, 240.0f, 52.0f, 15.0f, 35.0f, 30.0f, 6.0f);
+            addObstacleBox(265.0f, 532.0f, 52.0f, 15.0f, 35.0f, 30.0f, 6.0f);
+            addObstacleBox(1015.0f, 532.0f, 52.0f, 15.0f, -35.0f, 30.0f, 6.0f);
+            break;
+
+        case 6: // Prism Crown (Round 3 Championship Arena!)
+            addObstacleBox(640.0f, CY, 44.0f, 44.0f, 45.0f, 52.0f, 9.0f);
+            addObstacleBox(485.0f, 260.0f, 62.0f, 15.0f, -45.0f, 36.0f, 6.0f);
+            addObstacleBox(795.0f, 260.0f, 62.0f, 15.0f, 45.0f, 36.0f, 6.0f);
+            addObstacleBox(485.0f, 512.0f, 62.0f, 15.0f, 45.0f, 36.0f, 6.0f);
+            addObstacleBox(795.0f, 512.0f, 62.0f, 15.0f, -45.0f, 36.0f, 6.0f);
+            addObstacleCircle(310.0f, CY, 32.0f, 38.0f);
+            addObstacleCircle(970.0f, CY, 32.0f, 38.0f);
+            addObstacleCircle(640.0f, 182.0f, 24.0f, 32.0f);
+            addObstacleCircle(640.0f, 590.0f, 24.0f, 32.0f);
             break;
     }
 
@@ -371,27 +401,14 @@ bool resolveObstacleCollision(float& x, float& y, float& vx, float& vy, float ra
     return hitAny;
 }
 
-void spawnSpark(float x, float y, float vx, float vy, float life, float colorIdx) {
-    Spark& s = g_sparks[g_sparkCursor];
-    g_sparkCursor = (g_sparkCursor + 1) % MAX_SPARKS;
-    s.x = x;
-    s.y = y;
-    s.vx = vx;
-    s.vy = vy;
-    s.life = life;
-    s.maxLife = life;
-    s.colorIdx = colorIdx;
-}
-
 bool isEnemy(int pA, int pB) {
     if (pA == pB) return false;
-    if (g_mode == 3) { // 2v2 Team Battle
+    if (g_mode == 3) {
         return g_players[pA].team != g_players[pB].team;
     }
     return true;
 }
 
-// Segment-obstacle raycheck (used ONLY by cursor-level AI to swing cursor around walls)
 bool segmentHitsObstacle(float x0, float y0, float x1, float y1) {
     const int steps = 8;
     for (int s = 1; s < steps; ++s) {
@@ -422,6 +439,7 @@ void updateAI(float dt) {
         if (!pl.active || !pl.isAI || pl.aliveCount <= 0) continue;
 
         pl.aiPhase += dt * (0.95f + 0.35f * pl.aiDifficulty);
+        pl.surgeWanted = 0;
 
         int targetId = -1;
         float bestScore = -1e9f;
@@ -433,7 +451,7 @@ void updateAI(float dt) {
             float dist = sqrtf(dx * dx + dy * dy) + 1.0f;
             float score = -dist + (pl.aliveCount > g_players[e].aliveCount ? 240.0f : 0.0f);
             if (g_mode == 3) {
-                float cDist = hypotf(g_players[e].centroidX - WORLD_W * 0.5f, g_players[e].centroidY - WORLD_H * 0.5f);
+                float cDist = hypotf(g_players[e].centroidX - WORLD_W * 0.5f, g_players[e].centroidY - 386.0f);
                 score -= cDist * 0.25f;
             }
             if (score > bestScore) {
@@ -456,13 +474,11 @@ void updateAI(float dt) {
         float desiredX = enemy.centroidX;
         float desiredY = enemy.centroidY;
 
-        // 1. Escape if heavily encircled
         if (pl.avgHeat > 0.22f && pl.aiDifficulty >= 1) {
             desiredX = pl.centroidX - dirX * 220.0f + perpX * 140.0f;
             desiredY = pl.centroidY - dirY * 220.0f + perpY * 140.0f;
-        }
-        // 2. Obstacle spill maneuver: swing cursor laterally to spill around monoliths
-        else if (segmentHitsObstacle(pl.centroidX, pl.centroidY, enemy.centroidX, enemy.centroidY)) {
+            if (pl.surgeEnergy > 0.35f) pl.surgeWanted = 1; // Burst out of encirclement!
+        } else if (segmentHitsObstacle(pl.centroidX, pl.centroidY, enemy.centroidX, enemy.centroidY)) {
             pl.stuckTimer += dt;
             if (pl.stuckTimer > 2.5f) {
                 pl.flankSign = -pl.flankSign;
@@ -471,12 +487,9 @@ void updateAI(float dt) {
             float swing = (pl.aiDifficulty == 0) ? 145.0f : 215.0f;
             desiredX = (pl.centroidX + enemy.centroidX) * 0.5f + perpX * swing;
             desiredY = (pl.centroidY + enemy.centroidY) * 0.5f + perpY * swing;
-        }
-        // 3. Tactical encirclement & coordinated 2v2 pincer / anvil pinning
-        else {
+        } else {
             pl.stuckTimer = fmaxf(0.0f, pl.stuckTimer - dt * 0.5f);
-            if (distToEnemy < 250.0f) {
-                // In 2v2, coordinate opposite-side pincer with ally!
+            if (distToEnemy < 240.0f) {
                 float pincerSide = (g_mode == 3) ? ((p % 2 == 0) ? 1.0f : -1.0f) : pl.flankSign;
                 float orbitRadius = (pl.aiDifficulty == 2) ? 92.0f : 118.0f;
                 float orbitAngle = pl.aiPhase * (1.25f + 0.35f * pl.aiDifficulty) * pincerSide;
@@ -484,6 +497,10 @@ void updateAI(float dt) {
                 float r = (pinchWave > 0.32f) ? 20.0f : orbitRadius;
                 desiredX = enemy.centroidX + cosf(orbitAngle) * r;
                 desiredY = enemy.centroidY + sinf(orbitAngle) * r;
+                // Tactical/Apex AI uses Prism Surge to snap-shut the pinch!
+                if (pl.aiDifficulty >= 1 && pinchWave > 0.45f && pl.surgeEnergy > 0.45f) {
+                    pl.surgeWanted = 1;
+                }
             } else {
                 float flankOffset = (pl.aiDifficulty == 0) ? 50.0f : (pl.aiDifficulty == 1 ? 120.0f : 160.0f);
                 desiredX = enemy.centroidX + perpX * flankOffset * sinf(pl.aiPhase * 0.65f);
@@ -491,8 +508,8 @@ void updateAI(float dt) {
             }
         }
 
-        desiredX = clampf(desiredX, 42.0f, WORLD_W - 42.0f);
-        desiredY = clampf(desiredY, 42.0f, WORLD_H - 42.0f);
+        desiredX = clampf(desiredX, SIDE_MARGIN + 30.0f, WORLD_W - SIDE_MARGIN - 30.0f);
+        desiredY = clampf(desiredY, TOP_MARGIN + 30.0f, WORLD_H - BOTTOM_MARGIN - 30.0f);
 
         float maxSpeed = (pl.aiDifficulty == 0) ? 320.0f : (pl.aiDifficulty == 1 ? 490.0f : 660.0f);
         float cdx = desiredX - pl.cx;
@@ -502,6 +519,34 @@ void updateAI(float dt) {
             float step = fminf(cd, maxSpeed * dt);
             pl.cx += (cdx / cd) * step;
             pl.cy += (cdy / cd) * step;
+        }
+    }
+}
+
+void updateSurgeStates(float dt) {
+    g_anySurgeActive = 0;
+    for (int p = 0; p < MAX_PLAYERS; ++p) {
+        Player& pl = g_players[p];
+        if (!pl.active || pl.aliveCount <= 0) {
+            pl.surgeActive = 0;
+            continue;
+        }
+        if (pl.surgeCooldown > 0.0f) {
+            pl.surgeCooldown = fmaxf(0.0f, pl.surgeCooldown - dt);
+            pl.surgeActive = 0;
+            pl.surgeEnergy = clampf(pl.surgeEnergy + dt * 0.24f, 0.0f, 1.0f);
+        } else if (pl.surgeWanted && pl.surgeEnergy > 0.04f) {
+            pl.surgeActive = 1;
+            g_anySurgeActive = 1;
+            pl.surgeEnergy -= dt * 0.46f; // ~2.15s full surge duration
+            if (pl.surgeEnergy <= 0.0f) {
+                pl.surgeEnergy = 0.0f;
+                pl.surgeActive = 0;
+                pl.surgeCooldown = 2.3f; // Risk-reward overheat lockout!
+            }
+        } else {
+            pl.surgeActive = 0;
+            pl.surgeEnergy = clampf(pl.surgeEnergy + dt * 0.34f, 0.0f, 1.0f);
         }
     }
 }
@@ -551,7 +596,7 @@ void packExportBuffers() {
     }
 
     for (int p = 0; p < MAX_PLAYERS; ++p) {
-        int base = p * 12;
+        int base = p * 14;
         const Player& pl = g_players[p];
         g_playerExport[base + 0] = pl.cx;
         g_playerExport[base + 1] = pl.cy;
@@ -565,25 +610,44 @@ void packExportBuffers() {
         g_playerExport[base + 9] = pl.avgHeat;
         g_playerExport[base + 10] = pl.centroidX;
         g_playerExport[base + 11] = pl.centroidY;
+        g_playerExport[base + 12] = pl.surgeEnergy;
+        g_playerExport[base + 13] = pl.surgeCooldown > 0.0f ? -1.0f : static_cast<float>(pl.surgeActive);
     }
+}
+
+void triggerVictoryClimax(int winnerId) {
+    float cx = WORLD_W * 0.5f;
+    float cy = 386.0f;
+    float col = 4.0f;
+    if (winnerId >= 0 && winnerId < 4) {
+        int pRef = (g_mode == 3) ? (winnerId == 0 ? 0 : 2) : winnerId;
+        cx = g_players[pRef].centroidX;
+        cy = g_players[pRef].centroidY;
+        col = static_cast<float>(pRef);
+    }
+    spawnShockwave(cx, cy, 340.0f, 1.1f, col);
+    spawnShockwave(cx, cy, 220.0f, 0.85f, 4.0f);
+    for (int k = 0; k < 48; ++k) {
+        float ang = (static_cast<float>(k) / 48.0f) * TWO_PI + randRange(-0.08f, 0.08f);
+        float spd = randRange(120.0f, 340.0f);
+        spawnSpark(cx, cy, cosf(ang) * spd, sinf(ang) * spd, randRange(0.55f, 1.15f), (k % 2 == 0) ? col : 4.0f);
+    }
+    g_screenShake = 1.0f;
+    g_cameraPunch = 1.0f;
 }
 
 void checkWinCondition() {
     if (g_winner >= 0) return;
 
+    int prevWinner = g_winner;
     if (g_mode == 3) {
         int team0 = g_players[0].aliveCount + g_players[1].aliveCount;
         int team1 = g_players[2].aliveCount + g_players[3].aliveCount;
-        if (team0 <= 0 && team1 <= 0) {
-            g_winner = 4;
-        } else if (team1 <= 0) {
-            g_winner = 0;
-        } else if (team0 <= 0) {
-            g_winner = 1;
-        } else if (g_matchTime >= g_maxMatchTime) {
-            if (team0 > team1) g_winner = 0;
-            else if (team1 > team0) g_winner = 1;
-            else g_winner = 4;
+        if (team0 <= 0 && team1 <= 0) g_winner = 4;
+        else if (team1 <= 0) g_winner = 0;
+        else if (team0 <= 0) g_winner = 1;
+        else if (g_matchTime >= g_maxMatchTime) {
+            g_winner = (team0 > team1) ? 0 : (team1 > team0 ? 1 : 4);
         }
     } else {
         int alivePlayers = 0;
@@ -594,13 +658,10 @@ void checkWinCondition() {
                 lastAlive = p;
             }
         }
-        if (alivePlayers == 1) {
-            g_winner = lastAlive;
-        } else if (alivePlayers == 0) {
-            g_winner = 4;
-        } else if (g_matchTime >= g_maxMatchTime) {
-            int bestP = 0;
-            int bestCount = -1;
+        if (alivePlayers == 1) g_winner = lastAlive;
+        else if (alivePlayers == 0) g_winner = 4;
+        else if (g_matchTime >= g_maxMatchTime) {
+            int bestP = 0, bestCount = -1;
             bool tie = false;
             for (int p = 0; p < MAX_PLAYERS; ++p) {
                 if (!g_players[p].active) continue;
@@ -614,6 +675,10 @@ void checkWinCondition() {
             }
             g_winner = tie ? 4 : bestP;
         }
+    }
+
+    if (prevWinner < 0 && g_winner >= 0) {
+        triggerVictoryClimax(g_winner);
     }
 }
 
@@ -635,6 +700,7 @@ void init_match(int mode, int arenaId, int aiMask, int aiDifficulty, int seed, i
     g_cameraPunch = 0.0f;
     g_recentKills = 0;
     g_recentEncKills = 0;
+    g_anySurgeActive = 0;
     g_shockwaveCooldown = 0.0f;
     g_hotspotCount = 0;
     g_sparkCursor = 0;
@@ -645,26 +711,27 @@ void init_match(int mode, int arenaId, int aiMask, int aiDifficulty, int seed, i
     int numPlayers = (g_mode == 0) ? 2 : (g_mode == 1 ? 3 : 4);
     int grainsPerPlayer = (g_mode == 0) ? 1500 : (g_mode == 1 ? 1200 : 1000);
 
+    // All spawn points sit cleanly inside the playable safe zone y in [64, 708]!
     float spawnX[4] = { 160.0f, 1120.0f, 160.0f, 1120.0f };
-    float spawnY[4] = { 360.0f, 360.0f, 145.0f, 575.0f };
+    float spawnY[4] = { 386.0f, 386.0f, 190.0f, 582.0f };
 
     if (g_mode == 0) {
-        spawnX[0] = 155.0f; spawnY[0] = 360.0f;
-        spawnX[1] = 1125.0f; spawnY[1] = 360.0f;
+        spawnX[0] = 155.0f; spawnY[0] = 386.0f;
+        spawnX[1] = 1125.0f; spawnY[1] = 386.0f;
     } else if (g_mode == 1) {
-        spawnX[0] = 175.0f; spawnY[0] = 550.0f;
-        spawnX[1] = 1105.0f; spawnY[1] = 550.0f;
-        spawnX[2] = 640.0f; spawnY[2] = 115.0f;
+        spawnX[0] = 175.0f; spawnY[0] = 568.0f;
+        spawnX[1] = 1105.0f; spawnY[1] = 568.0f;
+        spawnX[2] = 640.0f; spawnY[2] = 165.0f;
     } else if (g_mode == 2) {
-        spawnX[0] = 165.0f; spawnY[0] = 155.0f;
-        spawnX[1] = 1115.0f; spawnY[1] = 155.0f;
-        spawnX[2] = 165.0f; spawnY[2] = 565.0f;
-        spawnX[3] = 1115.0f; spawnY[3] = 565.0f;
-    } else { // 2v2 Teams: Team 0 on left (top/bottom), Team 1 on right (top/bottom)
         spawnX[0] = 165.0f; spawnY[0] = 195.0f;
-        spawnX[1] = 165.0f; spawnY[1] = 525.0f;
-        spawnX[2] = 1115.0f; spawnY[2] = 195.0f;
-        spawnX[3] = 1115.0f; spawnY[3] = 525.0f;
+        spawnX[1] = 1115.0f; spawnY[1] = 195.0f;
+        spawnX[2] = 165.0f; spawnY[2] = 577.0f;
+        spawnX[3] = 1115.0f; spawnY[3] = 577.0f;
+    } else {
+        spawnX[0] = 165.0f; spawnY[0] = 225.0f;
+        spawnX[1] = 165.0f; spawnY[1] = 547.0f;
+        spawnX[2] = 1115.0f; spawnY[2] = 225.0f;
+        spawnX[3] = 1115.0f; spawnY[3] = 547.0f;
     }
 
     g_grainCount = 0;
@@ -678,12 +745,14 @@ void init_match(int mode, int arenaId, int aiMask, int aiDifficulty, int seed, i
         pl.cy = spawnY[p];
         pl.centroidX = spawnX[p];
         pl.centroidY = spawnY[p];
-        pl.vx = 0.0f;
-        pl.vy = 0.0f;
         pl.avgHeat = 0.0f;
         pl.stuckTimer = 0.0f;
         pl.flankSign = (p % 2 == 0) ? 1.0f : -1.0f;
         pl.aiPhase = randRange(0.0f, TWO_PI);
+        pl.surgeEnergy = 1.0f;
+        pl.surgeCooldown = 0.0f;
+        pl.surgeWanted = 0;
+        pl.surgeActive = 0;
         pl.kills = 0;
         pl.encirclementKills = 0;
         pl.aliveCount = pl.active ? grainsPerPlayer : 0;
@@ -695,13 +764,13 @@ void init_match(int mode, int arenaId, int aiMask, int aiDifficulty, int seed, i
         for (int k = 0; k < grainsPerPlayer && g_grainCount < MAX_GRAINS; ++k) {
             Grain& g = g_grains[g_grainCount++];
             float ang = randRange(0.0f, TWO_PI);
-            float rad = sqrtf(rand01()) * 76.0f;
-            g.x = clampf(spawnX[p] + cosf(ang) * rad, 18.0f, WORLD_W - 18.0f);
-            g.y = clampf(spawnY[p] + sinf(ang) * rad, 18.0f, WORLD_H - 18.0f);
+            float rad = sqrtf(rand01()) * 74.0f;
+            g.x = clampf(spawnX[p] + cosf(ang) * rad, SIDE_MARGIN + 6.0f, WORLD_W - SIDE_MARGIN - 6.0f);
+            g.y = clampf(spawnY[p] + sinf(ang) * rad, TOP_MARGIN + 6.0f, WORLD_H - BOTTOM_MARGIN - 6.0f);
             g.vx = 0.0f;
             g.vy = 0.0f;
             g.z = randRange(0.0f, 0.25f);
-            g.hp = 100.0f;
+            g.hp = randRange(90.0f, 110.0f);
             g.heat = 0.0f;
             g.seed = rand01();
             g.owner = static_cast<uint8_t>(p);
@@ -718,8 +787,14 @@ void init_match(int mode, int arenaId, int aiMask, int aiDifficulty, int seed, i
 EMSCRIPTEN_KEEPALIVE
 void set_cursor(int playerId, float x, float y) {
     if (playerId < 0 || playerId >= MAX_PLAYERS) return;
-    g_players[playerId].cx = clampf(x, 12.0f, WORLD_W - 12.0f);
-    g_players[playerId].cy = clampf(y, 12.0f, WORLD_H - 12.0f);
+    g_players[playerId].cx = clampf(x, SIDE_MARGIN, WORLD_W - SIDE_MARGIN);
+    g_players[playerId].cy = clampf(y, TOP_MARGIN, WORLD_H - BOTTOM_MARGIN);
+}
+
+EMSCRIPTEN_KEEPALIVE
+void set_surge(int playerId, int active) {
+    if (playerId < 0 || playerId >= MAX_PLAYERS) return;
+    g_players[playerId].surgeWanted = active ? 1 : 0;
 }
 
 EMSCRIPTEN_KEEPALIVE
@@ -736,6 +811,10 @@ void step_sim(float dt) {
     if (g_winner < 0) {
         g_matchTime += dt;
         updateAI(dt);
+        updateSurgeStates(dt);
+    } else {
+        for (int p = 0; p < MAX_PLAYERS; ++p) g_players[p].surgeActive = 0;
+        g_anySurgeActive = 0;
     }
 
     // 1. Build spatial hash grid
@@ -751,10 +830,10 @@ void step_sim(float dt) {
         g_cellHead[cell] = i;
     }
 
-    // 2. Direct cursor attraction + physical neighbor forces + encirclement combat
-    constexpr float PULL_ACCEL = 880.0f;
+    // 2. Direct cursor attraction + physical neighbor forces + balanced dominance encirclement combat
+    constexpr float BASE_PULL_ACCEL = 880.0f;
     constexpr float DRAG = 3.2f;
-    constexpr float MAX_SPEED = 320.0f;
+    constexpr float BASE_MAX_SPEED = 320.0f;
     constexpr float SAME_REPEL_R = 11.2f;
     constexpr float ENEMY_PUSH_R = 11.5f;
     constexpr float COMBAT_R = 25.0f;
@@ -764,7 +843,6 @@ void step_sim(float dt) {
     float sumHeat[MAX_PLAYERS] = {0};
     int countP[MAX_PLAYERS] = {0};
 
-    // Hotspot tracking grid (16x9 = 144 cells, 80x80 each for 1280x720)
     constexpr int HS_W = 16;
     constexpr int HS_H = 9;
     float hsHeat[HS_W * HS_H];
@@ -789,12 +867,16 @@ void step_sim(float dt) {
         const Player& owner = g_players[g.owner];
 
         // STRICTLY DIRECT CURSOR ATTRACTION (ZERO PATHFINDING!)
+        // Prism Surge scales pure direct cursor pull by 1.65x when active!
+        float surgePullMult = owner.surgeActive ? 1.65f : 1.0f;
+        float maxSpd = owner.surgeActive ? (BASE_MAX_SPEED * 1.28f) : BASE_MAX_SPEED;
+
         float dx = owner.cx - g.x;
         float dy = owner.cy - g.y;
         float dist = sqrtf(dx * dx + dy * dy) + 1e-4f;
         float pullScale = (dist < 18.0f) ? (dist / 18.0f) : (0.52f + 0.48f * fminf(dist / 160.0f, 1.0f));
-        float ax = (dx / dist) * PULL_ACCEL * pullScale;
-        float ay = (dy / dist) * PULL_ACCEL * pullScale;
+        float ax = (dx / dist) * BASE_PULL_ACCEL * surgePullMult * pullScale;
+        float ay = (dy / dist) * BASE_PULL_ACCEL * surgePullMult * pullScale;
 
         int cx = static_cast<int>(g.x / CELL_SIZE);
         int cy = static_cast<int>(g.y / CELL_SIZE);
@@ -808,6 +890,7 @@ void step_sim(float dt) {
 
         float repX = 0.0f, repY = 0.0f;
         int friendlyNear = 0;
+        int friendlyCombatNear = 0;
         int enemyNear = 0;
         uint8_t sectorMask = 0;
         uint8_t topAttacker = g.lastAttacker;
@@ -824,12 +907,15 @@ void step_sim(float dt) {
                         float d2 = odx * odx + ody * ody;
 
                         if (!isEnemy(g.owner, o.owner)) {
-                            if (d2 < SAME_REPEL_R * SAME_REPEL_R && d2 > 1e-4f) {
-                                float d = sqrtf(d2);
-                                float push = (SAME_REPEL_R - d) / SAME_REPEL_R;
-                                repX += (odx / d) * push * 540.0f;
-                                repY += (ody / d) * push * 540.0f;
-                                friendlyNear++;
+                            if (d2 < COMBAT_R * COMBAT_R) {
+                                friendlyCombatNear++;
+                                if (d2 < SAME_REPEL_R * SAME_REPEL_R && d2 > 1e-4f) {
+                                    float d = sqrtf(d2);
+                                    float push = (SAME_REPEL_R - d) / SAME_REPEL_R;
+                                    repX += (odx / d) * push * 540.0f;
+                                    repY += (ody / d) * push * 540.0f;
+                                    friendlyNear++;
+                                }
                             }
                         } else {
                             if (d2 < COMBAT_R * COMBAT_R && d2 > 1e-4f) {
@@ -860,8 +946,8 @@ void step_sim(float dt) {
         g.vy *= damp;
 
         float spd2 = g.vx * g.vx + g.vy * g.vy;
-        if (spd2 > MAX_SPEED * MAX_SPEED) {
-            float inv = MAX_SPEED / sqrtf(spd2);
+        if (spd2 > maxSpd * maxSpd) {
+            float inv = maxSpd / sqrtf(spd2);
             g.vx *= inv;
             g.vy *= inv;
         }
@@ -869,43 +955,51 @@ void step_sim(float dt) {
         g.x += g.vx * dt;
         g.y += g.vy * dt;
 
+        // Safe-zone arena boundaries (keeps top grains cleanly below floating HUD bar!)
         bool hitWall = false;
-        constexpr float MARGIN = 10.0f;
-        if (g.x < MARGIN) { g.x = MARGIN; if (g.vx < 0) g.vx *= -0.15f; hitWall = true; }
-        if (g.x > WORLD_W - MARGIN) { g.x = WORLD_W - MARGIN; if (g.vx > 0) g.vx *= -0.15f; hitWall = true; }
-        if (g.y < MARGIN) { g.y = MARGIN; if (g.vy < 0) g.vy *= -0.15f; hitWall = true; }
-        if (g.y > WORLD_H - MARGIN) { g.y = WORLD_H - MARGIN; if (g.vy > 0) g.vy *= -0.15f; hitWall = true; }
+        if (g.x < SIDE_MARGIN) { g.x = SIDE_MARGIN; if (g.vx < 0) g.vx *= -0.15f; hitWall = true; }
+        if (g.x > WORLD_W - SIDE_MARGIN) { g.x = WORLD_W - SIDE_MARGIN; if (g.vx > 0) g.vx *= -0.15f; hitWall = true; }
+        if (g.y < TOP_MARGIN) { g.y = TOP_MARGIN; if (g.vy < 0) g.vy *= -0.15f; hitWall = true; }
+        if (g.y > WORLD_H - BOTTOM_MARGIN) { g.y = WORLD_H - BOTTOM_MARGIN; if (g.vy > 0) g.vy *= -0.15f; hitWall = true; }
 
         if (resolveObstacleCollision(g.x, g.y, g.vx, g.vy, 4.6f)) {
             hitWall = true;
         }
         g.wallPin = hitWall ? 1 : 0;
 
-        float targetZ = clampf(friendlyNear * 0.14f + (hitWall ? 0.22f : 0.0f), 0.0f, 1.0f);
+        float targetZ = clampf(friendlyNear * 0.14f + (hitWall ? 0.22f : 0.0f) + (owner.surgeActive ? 0.12f : 0.0f), 0.0f, 1.0f);
         g.z += (targetZ - g.z) * fminf(1.0f, dt * 8.0f);
 
+        // Round 3 Rebalanced Dominance Encirclement Combat!
         float curMult = 1.0f;
         if (enemyNear > 0 && g_winner < 0) {
             int sectors = popcount8(sectorMask);
-            if (hitWall) sectors += 1;
+            bool enemyDominates = (enemyNear >= friendlyCombatNear + 2) || (enemyNear * 4 >= friendlyCombatNear * 5 + 1);
+            bool wallPinActive = hitWall && enemyNear >= 2 && (enemyNear >= friendlyCombatNear);
+            if (wallPinActive) sectors += 1;
 
-            if (sectors == 3) curMult = 2.1f;
-            else if (sectors == 4) curMult = 4.0f;
-            else if (sectors == 5) curMult = 6.5f;
-            else if (sectors >= 6) curMult = 9.5f;
+            if (enemyDominates) {
+                if (sectors == 3) curMult = 2.4f;
+                else if (sectors == 4) curMult = 4.2f;
+                else if (sectors >= 5) curMult = 6.0f;
+            } else if (sectors >= 4 && enemyNear >= 4) {
+                // Mild flank pressure in contested brawls without mutual 4s meltdowns
+                curMult = 1.6f;
+            }
 
-            float baseDps = 20.0f + fminf(static_cast<float>(enemyNear), 9.0f) * 7.2f;
+            // Measured head-on clash DPS (~2.5-4.5s TTK), decisive ~0.7-1.2s encirclement crush!
+            float baseDps = 13.0f + fminf(static_cast<float>(enemyNear), 8.0f) * 3.8f;
             g.hp -= baseDps * curMult * dt;
             g.lastAttacker = topAttacker;
 
-            if (sectors >= 3) {
-                float targetHeat = clampf(0.32f + (sectors - 2) * 0.22f, 0.0f, 1.0f);
-                g.heat += (targetHeat - g.heat) * fminf(1.0f, dt * 11.0f);
+            if (curMult >= 2.2f) {
+                float targetHeat = clampf(0.35f + (curMult - 2.0f) * 0.16f, 0.0f, 1.0f);
+                g.heat += (targetHeat - g.heat) * fminf(1.0f, dt * 10.0f);
             } else {
-                g.heat += (0.18f - g.heat) * fminf(1.0f, dt * 6.0f);
+                g.heat += (0.14f - g.heat) * fminf(1.0f, dt * 6.0f);
             }
         } else {
-            g.heat = fmaxf(0.0f, g.heat - dt * 1.8f);
+            g.heat = fmaxf(0.0f, g.heat - dt * 1.9f);
             if (g.hp < 100.0f && g.hp > 0.0f) {
                 g.hp = fminf(100.0f, g.hp + 4.5f * dt);
             }
@@ -913,7 +1007,7 @@ void step_sim(float dt) {
 
         if (g.hp <= 0.0f) {
             g.alive = 0;
-            bool wasEncircled = (g.heat >= 0.36f);
+            bool wasEncircled = (g.heat >= 0.34f);
             if (g.lastAttacker < MAX_PLAYERS && g.lastAttacker != g.owner) {
                 g_players[g.lastAttacker].kills++;
                 if (wasEncircled) g_players[g.lastAttacker].encirclementKills++;
@@ -921,16 +1015,16 @@ void step_sim(float dt) {
             g_recentKills++;
             if (wasEncircled) {
                 g_recentEncKills++;
-                g_screenShake = fminf(1.0f, g_screenShake + 0.042f);
+                g_screenShake = fminf(1.0f, g_screenShake + 0.036f);
                 for (int s = 0; s < 2; ++s) {
                     float sa = randRange(0.0f, TWO_PI);
-                    float sp = randRange(95.0f, 245.0f);
+                    float sp = randRange(95.0f, 240.0f);
                     spawnSpark(g.x, g.y, cosf(sa) * sp, sinf(sa) * sp, randRange(0.28f, 0.55f), s == 0 ? 4.0f : static_cast<float>(g.owner));
                 }
             } else {
                 float sa = randRange(0.0f, TWO_PI);
-                float sp = randRange(45.0f, 130.0f);
-                spawnSpark(g.x, g.y, cosf(sa) * sp, sinf(sa) * sp, randRange(0.18f, 0.35f), static_cast<float>(g.owner));
+                float sp = randRange(45.0f, 125.0f);
+                spawnSpark(g.x, g.y, cosf(sa) * sp, sinf(sa) * sp, randRange(0.18f, 0.34f), static_cast<float>(g.owner));
             }
             continue;
         }
@@ -940,7 +1034,7 @@ void step_sim(float dt) {
         sumY[g.owner] += g.y;
         sumHeat[g.owner] += g.heat;
 
-        if (g.heat > 0.34f) {
+        if (g.heat > 0.32f) {
             totalHeatAccum += g.heat;
             int hx = static_cast<int>(clampf(g.x / 80.0f, 0.0f, HS_W - 1.0f));
             int hy = static_cast<int>(clampf(g.y / 80.0f, 0.0f, HS_H - 1.0f));
@@ -954,7 +1048,6 @@ void step_sim(float dt) {
         }
     }
 
-    // Update player centroids, counts & elimination shockwaves
     for (int p = 0; p < MAX_PLAYERS; ++p) {
         g_players[p].aliveCount = countP[p];
         if (countP[p] > 0) {
@@ -965,7 +1058,6 @@ void step_sim(float dt) {
             g_players[p].avgHeat = 0.0f;
             if (g_players[p].active && !g_players[p].eliminated) {
                 g_players[p].eliminated = 1;
-                // Massive elimination prism shockwave + camera punch!
                 spawnShockwave(g_players[p].centroidX, g_players[p].centroidY, 210.0f, 0.75f, static_cast<float>(p));
                 g_screenShake = 1.0f;
                 g_cameraPunch = 1.0f;
@@ -973,32 +1065,53 @@ void step_sim(float dt) {
         }
     }
 
-    // Build encirclement hotspot rings + trigger crush shockwaves
-    g_hotspotCount = 0;
-    for (int i = 0; i < HS_W * HS_H && g_hotspotCount < MAX_HOTSPOTS; ++i) {
+    // Build de-clustered encirclement hotspots (merge/suppress within 130px so callout pills NEVER overlap!)
+    struct RawHS { float x, y, rad, inten, mult, wallPin; };
+    RawHS raw[HS_W * HS_H];
+    int rawCount = 0;
+    for (int i = 0; i < HS_W * HS_H; ++i) {
         if (hsCnt[i] >= 5) {
-            float cx = hsX[i] / static_cast<float>(hsCnt[i]);
-            float cy = hsY[i] / static_cast<float>(hsCnt[i]);
-            float rad = clampf(26.0f + sqrtf(static_cast<float>(hsCnt[i])) * 7.5f, 28.0f, 88.0f);
-            float inten = clampf(hsHeat[i] / 16.0f, 0.25f, 1.0f);
-            int base = g_hotspotCount * 6;
-            g_hotspots[base + 0] = cx;
-            g_hotspots[base + 1] = cy;
-            g_hotspots[base + 2] = rad;
-            g_hotspots[base + 3] = inten;
-            g_hotspots[base + 4] = fmaxf(2.0f, hsMaxMult[i]);
-            g_hotspots[base + 5] = (hsWallPin[i] >= 2) ? 1.0f : 0.0f;
-            g_hotspotCount++;
+            RawHS& r = raw[rawCount++];
+            r.x = hsX[i] / static_cast<float>(hsCnt[i]);
+            r.y = hsY[i] / static_cast<float>(hsCnt[i]);
+            r.rad = clampf(28.0f + sqrtf(static_cast<float>(hsCnt[i])) * 7.5f, 30.0f, 88.0f);
+            r.inten = clampf(hsHeat[i] / 14.0f, 0.25f, 1.0f);
+            r.mult = fmaxf(2.4f, hsMaxMult[i]);
+            r.wallPin = (hsWallPin[i] >= 2) ? 1.0f : 0.0f;
+        }
+    }
+    // Sort strongest first
+    std::sort(raw, raw + rawCount, [](const RawHS& a, const RawHS& b) { return a.inten > b.inten; });
 
-            if (g_recentEncKills >= 3 && g_shockwaveCooldown <= 0.0f && inten > 0.45f) {
-                spawnShockwave(cx, cy, rad * 1.9f, 0.45f, 4.0f);
-                g_shockwaveCooldown = 0.26f;
-                g_cameraPunch = fminf(1.0f, g_cameraPunch + 0.35f);
+    g_hotspotCount = 0;
+    for (int i = 0; i < rawCount && g_hotspotCount < 4; ++i) {
+        bool tooClose = false;
+        for (int k = 0; k < g_hotspotCount; ++k) {
+            float ddx = raw[i].x - g_hotspots[k * 6 + 0];
+            float ddy = raw[i].y - g_hotspots[k * 6 + 1];
+            if (ddx * ddx + ddy * ddy < 130.0f * 130.0f) {
+                tooClose = true;
+                break;
             }
+        }
+        if (tooClose) continue;
+        int base = g_hotspotCount * 6;
+        g_hotspots[base + 0] = raw[i].x;
+        g_hotspots[base + 1] = raw[i].y;
+        g_hotspots[base + 2] = raw[i].rad;
+        g_hotspots[base + 3] = raw[i].inten;
+        g_hotspots[base + 4] = raw[i].mult;
+        g_hotspots[base + 5] = raw[i].wallPin;
+        g_hotspotCount++;
+
+        if (g_recentEncKills >= 3 && g_shockwaveCooldown <= 0.0f && raw[i].inten > 0.45f) {
+            spawnShockwave(raw[i].x, raw[i].y, raw[i].rad * 1.95f, 0.48f, 4.0f);
+            g_shockwaveCooldown = 0.28f;
+            g_cameraPunch = fminf(1.0f, g_cameraPunch + 0.35f);
         }
     }
 
-    float targetEnc = clampf(totalHeatAccum / 32.0f, 0.0f, 1.0f);
+    float targetEnc = clampf(totalHeatAccum / 30.0f, 0.0f, 1.0f);
     g_encirclementIntensity += (targetEnc - g_encirclementIntensity) * fminf(1.0f, dt * 6.0f);
 
     // 3. Update sparks
@@ -1008,8 +1121,8 @@ void step_sim(float dt) {
         s.life -= dt;
         s.x += s.vx * dt;
         s.y += s.vy * dt;
-        s.vx *= (1.0f - 3.0f * dt);
-        s.vy *= (1.0f - 3.0f * dt);
+        s.vx *= (1.0f - 2.8f * dt);
+        s.vy *= (1.0f - 2.8f * dt);
     }
 
     // 4. Update expanding shockwaves
@@ -1018,7 +1131,6 @@ void step_sim(float dt) {
         if (sw.life <= 0.0f) continue;
         sw.life -= dt;
         float t = 1.0f - clampf(sw.life / sw.maxLife, 0.0f, 1.0f);
-        // Ease-out expansion
         sw.radius = 12.0f + (sw.maxRadius - 12.0f) * (1.0f - (1.0f - t) * (1.0f - t));
     }
 
@@ -1026,7 +1138,6 @@ void step_sim(float dt) {
     packExportBuffers();
 }
 
-// Pointer & scalar getters
 EMSCRIPTEN_KEEPALIVE float* get_grains_ptr() { return g_renderGrains; }
 EMSCRIPTEN_KEEPALIVE int get_grains_count() { return g_renderGrainCount; }
 
@@ -1052,5 +1163,6 @@ EMSCRIPTEN_KEEPALIVE float get_screen_shake() { return g_screenShake; }
 EMSCRIPTEN_KEEPALIVE float get_camera_punch() { return g_cameraPunch; }
 EMSCRIPTEN_KEEPALIVE int get_recent_kills() { return g_recentKills; }
 EMSCRIPTEN_KEEPALIVE int get_recent_enc_kills() { return g_recentEncKills; }
+EMSCRIPTEN_KEEPALIVE int get_any_surge_active() { return g_anySurgeActive; }
 
 } // extern "C"

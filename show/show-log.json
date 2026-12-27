@@ -1,8 +1,8 @@
 {
-  "showTitle": "Sand Swarm Arena — 3-Round WASM Game Show",
+  "showTitle": "Sand Swarm Arena — WASM Game Show",
   "season": 1,
-  "status": "Round 2 Complete — Episode 02 Now Streaming!",
-  "featuredEpisodeId": "episode-02",
+  "status": "Round 3 Complete — SHOCK TWIST: Wildcard v4 (Blood -> WASM) Approaching!",
+  "featuredEpisodeId": "episode-03",
   "episodes": [
     {
       "id": "episode-01",
@@ -29,24 +29,24 @@
     {
       "id": "episode-03",
       "number": 3,
-      "title": "Episode 03: Final Showdown",
-      "subtitle": "All-out polish, high-stakes rivalries, and the final scoring sprint.",
-      "status": "upcoming",
+      "title": "Episode 03: Final Showdown? (A Challenger Approaches!)",
+      "subtitle": "v2 hits 65/70 with our first Perfect 10s — then Wildcard v4 (Blood -> WASM) puts the trophy ON HOLD!",
+      "status": "ready",
       "video": "../media/episode-03.mp4",
       "poster": "../media/episode-03-poster.png",
-      "duration": null,
-      "summary": "Awaiting Round 3 builds, reviews, and judging."
+      "duration": "2:00",
+      "summary": "All 3 veterans top 60/70! v2 PRISM SANDS sets the veteran benchmark at 65/70 (10/10 Graphics & Fun Factor), v3 SANDSTORM 3D surges +8 to sole #2 (62/70), and v1 Dune Tactics completes a +21 climb (61/70). PLOT TWIST: Trophy locked — Wildcard v4 (Blood language -> WASM + WebGL2) is entering the arena!"
     },
     {
       "id": "finale-winner",
       "number": 4,
-      "title": "Grand Finale: Champion Crowned",
-      "subtitle": "Season recap, 3-way split-screen showcase, Category Awards, and Trophy Spotlight.",
+      "title": "Grand Finale: 4-Way Champion Crowned",
+      "subtitle": "Wildcard v4 Debut + Catch-Up Showdown, Season Recap, Category Awards & Trophy Spotlight.",
       "status": "upcoming",
       "video": "../media/finale-winner.mp4",
       "poster": "../media/finale-winner-poster.png",
       "duration": null,
-      "summary": "Awaiting Season 1 Grand Finale production."
+      "summary": "HOLDING FOR WILDCARD v4! The Grand Finale airs once v4 completes its Blood->WASM Debut and Catch-Up Round."
     }
   ],
   "decisionsLog": [
@@ -54,7 +54,7 @@
       "round": 0,
       "phase": "Pre-Show",
       "tag": "Format",
-      "title": "3-Round Sand Swarm WASM Competition Kicks Off",
+      "title": "Sand Swarm WASM Competition Kicks Off",
       "summary": "Three independent builders (v1, v2, v3) are tasked with building direct-cursor sand-swarm physics games in WebAssembly (Rust or C/C++) with zero pathfinding AI, encirclement combat bonuses, and full Single-Player + Multiplayer loops across 1v1, 3P FFA, 4P FFA, and Team 2v2.",
       "outcome": "Head Judge sets strict 70-point rubric standards; QA Capture Harness and Broadcast Video Studio come online."
     },
@@ -96,7 +96,23 @@
       "tag": "Judge Verdict",
       "title": "LEAD CHANGE! v2 Steals #1 (58/70, +11) While v1 (+14!) & v3 (+4) Deadlock at #2 (54/70)",
       "summary": "v2's 6x performance breakthrough and 9/10 visuals propel it to #1 (58/70). v1 wins Round 2 Most Improved with a jaw-dropping +14 surge (54/70) and the highest Gameplay score (8/10). v3 ties for #2 (54/70) after mutual wall-pin meltdowns, a title modal scrollbar, and additive white spark blowout cost it the lead.",
-      "outcome": "Only 4 points separate all three contenders heading into the Round 3 Grand Finale!"
+      "outcome": "Only 4 points separate all three contenders heading into Round 3!"
+    },
+    {
+      "round": 3,
+      "phase": "Round 3 • Verdict",
+      "tag": "Judge Verdict",
+      "title": "Three Titans Peak: v2 Hits First Perfect 10s (65/70), v3 Surges to #2 (62/70), v1 Finishes +21 Arc (61/70)",
+      "summary": "All three veterans ship overheat-gated active cursor Surge mechanics and crush every Round 2 flaw. v2 earns 10/10 Graphics & 10/10 Fun Factor with 4-tier dominance encirclement, single crush pills, recessed top HUD rail, and Prism Surge. v3 fixes spark overdraw with plasma embers, kills the title scrollbar, and adds directional wall-pin math. v1 expands to full-bleed 16:9 widescreen with 100% kill attribution.",
+      "outcome": "All three veterans score 61–65/70, setting an extraordinary championship bar."
+    },
+    {
+      "round": 3,
+      "phase": "Round 3 • Plot Twist",
+      "tag": "Rivalry",
+      "title": "SHOCK TWIST: Trophy Put ON HOLD — Wildcard Entry v4 (Blood Language -> WASM + WebGL2) Enters!",
+      "summary": "Just as v2 reached for the trophy, the arena sirens sounded! A 4th wildcard builder (v4) is entering late, compiling from the brand-new Blood systems language directly to WebAssembly + WebGL2, with a Debut + dedicated Catch-Up Round to challenge the 65/70 veteran benchmark.",
+      "outcome": "Grand Finale held! Episode 03 ends on 'WAIT — A CHALLENGER APPROACHES!' cliffhanger."
     }
   ],
   "galleries": [
@@ -122,6 +138,18 @@
         {"src": "../media/round-02/captures/v1-2v2.png", "caption": "v1 Dune Tactics — Zero-clip 1280x720 2v2 with Focus Pinch"},
         {"src": "../media/round-02/captures/v3-combat.png", "caption": "v3 SANDSTORM 3D (T-#2 • 54/70, +4) — Monolith Anvil wall-pin & docked banner"},
         {"src": "../media/round-02/captures/v3-2v2.png", "caption": "v3 SANDSTORM 3D — Grouped Team Sun vs Team Oasis + X-ray cursor spires"}
+      ]
+    },
+    {
+      "round": 3,
+      "title": "Round 03 Captures — Veteran Climax",
+      "shots": [
+        {"src": "../media/round-03/captures/v2-combat.png", "caption": "v2 PRISM SANDS (#1 • 65/70, 10/10 GFX!) — Prism Crown, single ×6 CRUSH badge & HUD rail"},
+        {"src": "../media/round-03/captures/v2-2v2.png", "caption": "v2 PRISM SANDS — Recessed obsidian top HUD rail & Prism Surge"},
+        {"src": "../media/round-03/captures/v3-cam-dramatic.png", "caption": "v3 SANDSTORM 3D (#2 • 62/70, +8) — Alpha-blended plasma embers & 3D dust motes"},
+        {"src": "../media/round-03/captures/v3-combat.png", "caption": "v3 SANDSTORM 3D — Directional monolith wall-pinning & Sandstorm Surge"},
+        {"src": "../media/round-03/captures/v1-combat.png", "caption": "v1 Dune Tactics (#3 • 61/70, +21 Arc!) — Full-bleed 16:9 The Sun Dial & Tactical Surge"},
+        {"src": "../media/round-03/captures/v1-2v2.png", "caption": "v1 Dune Tactics — Zero ghost ticker & Dominance Tug-of-War HUD"}
       ]
     }
   ]

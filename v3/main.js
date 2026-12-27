@@ -71,6 +71,7 @@ const keys = new Set();
 let mouseClientX = window.innerWidth * 0.5;
 let mouseClientY = window.innerHeight * 0.5;
 let mouseActive = false;
+let mouseLeftDown = false;
 let isOrbitDragging = false;
 let lastDragX = 0;
 let lastDragY = 0;
@@ -93,6 +94,8 @@ const sandBarTrack = document.getElementById('sand-bar-track');
 const factionChips = document.getElementById('faction-chips');
 const hudControls = document.getElementById('hud-controls');
 const encircleBanner = document.getElementById('encircle-banner');
+const surgeLabel = document.getElementById('surge-label');
+const surgeBarFill = document.getElementById('surge-bar-fill');
 
 function numPlayersForMode(mode) {
   return mode === 0 ? 2 : mode === 1 ? 3 : 4;
@@ -313,7 +316,7 @@ function getWasmData() {
     rings: new Float32Array(buf, wasm.get_ring_ptr(), rCount * 8),
     trailCount: tCount,
     trails: new Float32Array(buf, wasm.get_trail_ptr(), tCount * 8),
-    playerInfo: new Float32Array(buf, wasm.get_player_info_ptr(), 4 * 16),
+    playerInfo: new Float32Array(buf, wasm.get_player_info_ptr(), 4 * 20),
     shake: wasm.get_frame_shake(),
   };
 }
@@ -328,7 +331,7 @@ function updateHud(data) {
   let teamSun = 0;
   let teamOasis = 0;
   for (const id of hudOrder) {
-    const sand = Math.round(pInfo[id * 16 + 5]);
+    const sand = Math.round(pInfo[id * 20 + 5]);
     totalSand += sand;
     if (state.mode === 3) {
       if (id === 0 || id === 2) teamSun += sand;
@@ -345,7 +348,7 @@ function updateHud(data) {
 
   for (let idx = 0; idx < hudOrder.length; idx++) {
     const id = hudOrder[idx];
-    const b = id * 16;
+    const b = id * 20;
     const sand = Math.round(pInfo[b + 5]);
     const alive = pInfo[b + 10] > 0.5;
     const encircledNow = Math.round(pInfo[b + 11]);
@@ -359,10 +362,18 @@ function updateHud(data) {
     node.chip.classList.toggle('encircled-warn', encircledNow > 12);
   }
 
+  // Update P1 Sandstorm Surge gauge
+  const sActive = pInfo[16] > 0.5;
+  const sEnergy = pInfo[17];
+  const sOverheat = pInfo[18] > 0.05;
+  surgeBarFill.style.width = `${Math.round(sEnergy * 100)}%`;
+  surgeBarFill.classList.toggle('overheat', sOverheat);
+  surgeLabel.textContent = sOverheat ? 'COOLDOWN' : (sActive ? 'SURGING!' : 'SURGE');
+
   if (state.encircleBannerTimer > 0) {
     encircleBanner.textContent = state.encircleBannerAnvil
       ? '⚡ MONOLITH ANVIL CRUSH! ×6 ⚡'
-      : '⚡ ENCIRCLEMENT CRUSH! ×6 ⚡';
+      : '⚡ ENCIRCLEMENT CRUSH! ×5.5 ⚡';
     encircleBanner.classList.toggle('anvil', state.encircleBannerAnvil);
     encircleBanner.classList.add('show');
   } else {
@@ -444,7 +455,7 @@ function showResults(data) {
   const tbody = document.getElementById('results-tbody');
   tbody.innerHTML = '';
   for (const i of hudOrder) {
-    const b = i * 16;
+    const b = i * 20;
     if (pInfo[b] < 0.5) continue;
     const isAI = pInfo[b + 2] > 0.5;
     const teamTag = state.mode === 3 ? (pInfo[b + 1] < 0.5 ? ' (Sun)' : ' (Oasis)') : '';
@@ -470,12 +481,16 @@ function handleHumanInputs(dt) {
   if (state.screen !== 'playing') return;
   const mask = getHumanMask();
 
-  if ((mask & 1) !== 0 && mouseActive) {
-    const hit = renderer.screenToFloor(mouseClientX, mouseClientY);
-    if (hit) {
-      wasm.set_cursor(0, hit.x, hit.z);
+  if ((mask & 1) !== 0) {
+    if (mouseActive) {
+      const hit = renderer.screenToFloor(mouseClientX, mouseClientY);
+      if (hit) wasm.set_cursor(0, hit.x, hit.z);
     }
+    wasm.set_surge(0, mouseLeftDown ? 1 : 0);
   }
+  if ((mask & 2) !== 0) wasm.set_surge(1, keys.has('ShiftRight') || keys.has('Slash') ? 1 : 0);
+  if ((mask & 4) !== 0) wasm.set_surge(2, keys.has('ShiftLeft') ? 1 : 0);
+  if ((mask & 8) !== 0) wasm.set_surge(3, keys.has('KeyO') ? 1 : 0);
 
   const moveSpd = 52.0 * dt;
   const cosY = Math.cos(renderer.camYaw);
@@ -605,15 +620,17 @@ function setupUI() {
       isOrbitDragging = true;
       lastDragX = e.clientX;
       lastDragY = e.clientY;
-    } else {
+    } else if (e.button === 0) {
       mouseClientX = e.clientX;
       mouseClientY = e.clientY;
       mouseActive = true;
+      mouseLeftDown = true;
     }
   });
 
-  window.addEventListener('mouseup', () => {
+  window.addEventListener('mouseup', (e) => {
     isOrbitDragging = false;
+    if (e.button === 0) mouseLeftDown = false;
   });
 
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -651,7 +668,7 @@ function setupUI() {
 
 function installDebugHook() {
   window.__SAND_SWARM__ = {
-    version: 'v3-r2',
+    version: 'v3-r3',
     get mode() {
       return `${state.tab === 'mp' ? 'mp-' : ''}${MODE_KEYS[state.mode]}`;
     },
@@ -660,10 +677,10 @@ function installDebugHook() {
     },
     get sandCounts() {
       if (!wasm) return [];
-      const pInfo = new Float32Array(wasmMem.buffer, wasm.get_player_info_ptr(), 4 * 16);
+      const pInfo = new Float32Array(wasmMem.buffer, wasm.get_player_info_ptr(), 4 * 20);
       const out = [];
       for (let i = 0; i < 4; i++) {
-        if (pInfo[i * 16] > 0.5) out.push(Math.round(pInfo[i * 16 + 5]));
+        if (pInfo[i * 20] > 0.5) out.push(Math.round(pInfo[i * 20 + 5]));
       }
       return out;
     },
@@ -728,7 +745,8 @@ async function boot() {
       const encK = wasm.get_frame_encircle_kills();
       const pinK = wasm.get_frame_wall_pin_kills();
       const avgSpd = wasm.get_frame_avg_speed();
-      audio.update(avgSpd, clashK, encK, true);
+      const anySurge = wasm.get_frame_any_surge() > 0;
+      audio.update(avgSpd, clashK, encK, true, anySurge);
 
       if (encK >= 2) {
         state.encircleBannerTimer = 1.1;
@@ -743,10 +761,11 @@ async function boot() {
         showResults(data);
       }
     } else if (state.screen === 'gameover') {
-      wasm.step(dt);
-      audio.update(0, 0, 0, false);
+      renderer.targetYaw += dt * 0.32;
+      wasm.step(dt * 0.38);
+      audio.update(0, 0, 0, false, false);
     } else {
-      audio.update(0, 0, 0, false);
+      audio.update(0, 0, 0, false, false);
     }
 
     const data = getWasmData();

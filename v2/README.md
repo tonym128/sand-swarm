@@ -13,20 +13,20 @@
 ## Modes & Arenas
 
 - **Modes:** `1v1 Duel`, `3P FFA`, `4P FFA`, and `2v2 Teams`
-- **Arenas (6 Maps):** *Prism Split*, *Hourglass Gorge*, *Citadel Ring*, *Twin Pillars*, *Shattered Labyrinth*, and *Prism Crucible*
+- **Arenas (7 Maps):** *Prism Split*, *Hourglass Gorge*, *Citadel Ring*, *Twin Pillars*, *Shattered Labyrinth*, *Prism Crucible*, and *Prism Crown*
 - **Match Timers:** `2:00 Blitz`, `2:30 Standard`, `4:00 Epic`
-- **Single-Player Loop:** Mode, Arena, Timer, & AI Difficulty (`Chill`, `Tactical`, `Apex`) -> Live HUD -> Victory/Defeat stats (with Encirclement % and local win streak / arena star progression) -> Rematch / Next Arena.
-- **Multiplayer Loop (Local 2P–4P):** Toggle any slot between Human & AI, live shared-screen combat, session win scoreboard, and instant Rematch.
+- **Single-Player Loop:** Mode, Arena, Timer, & AI Difficulty (`Chill`, `Tactical`, `Apex`) -> Live HUD -> Victory Slow-Mo Climax -> End Stats & Progression -> Rematch / Next Arena.
+- **Multiplayer Loop (Local 2P–4P):** Toggle any slot between Human & AI, live shared-screen combat with Prism Surge, session win scoreboard, and instant Rematch.
 
 ## Controls
 
 | Slot | Controls |
 |---|---|
-| **P1 (Cyan)** | **Mouse** cursor (or `W A S D` in Single-Player / 1v1) |
-| **P2 (Crimson)** | **Arrow Keys** (`↑ ↓ ← →`) + `Right Shift` boost |
-| **P3 (Amber)** | `W A S D` + `Left Shift` boost |
-| **P4 (Violet)** | `I J K L` + `Space` boost |
-| **Gamepads** | Left analog stick + A button boost (mapped by controller index) |
+| **P1 (Cyan)** | **Mouse** cursor + **Hold Left-Click** for Prism Surge (or `W A S D` + `Space`/`L-Shift`) |
+| **P2 (Crimson)** | **Arrow Keys** (`↑ ↓ ← →`) + `Right Shift` / `Enter` for Prism Surge |
+| **P3 (Amber)** | `W A S D` + `Left Shift` for Prism Surge |
+| **P4 (Violet)** | `I J K L` + `Space` for Prism Surge |
+| **Gamepads** | Left analog stick + `A` / `RT` for Prism Surge |
 | **Shortcuts** | `P` / `Esc` Pause · `R` Restart · `M` Mute |
 
 ## Tech Stack & Build
@@ -38,6 +38,12 @@
 - **Offline Ready:** Zero external CDN dependencies.
 
 ## Changelog
+
+### Round 3 — Championship Finale
+- **Rebalanced Dominance Encirclement & Pacing:** Added local outnumbered dominance checks (`enemyNear >= friendlyCombatNear + 2` or `1.25×` ratio) and directional wall-pin validation, tuning the 4-tier multiplier ladder (`1.0×` clash → `2.4×` flank → `4.2×` wall-pin/encircle → `6.0×` total surround) so fights breathe tactically while true wraps stay devastating (~0.7–1.2s crush).
+- **Signature Active Cursor Skill — Prism Surge:** Added a cooldown-gated `1.65×` direct-pull overdrive (Hold Click / Shift / Space / Gamepad A; strictly zero particle pathfinding!) with a glowing radial energy arc around each cursor, overheat lockout tradeoff, harmonic Web Audio shimmer, and tactical AI usage.
+- **De-Clustered Tiered Callouts & Top HUD Safe Zone:** Merged/suppressed hotspot callouts within `130px` (max 2 non-overlapping badges: `×2.4 FLANK`, `×4.2 WALL PIN!`, `×6 CRUSH!`) and framed the playable arena cleanly below the floating top HUD bar (`y >= 64`) so zero grains ever hide behind the scoreboard.
+- **Championship Climax & 7th Arena:** Added dramatic 1.35s Victory Slow-Mo with Prism Shatter shockwaves + celebratory sparks, and shipped the 7th arena (*Prism Crown*).
 
 ### Round 2 — "Unleash the Ferrari"
 - **10×+ Performance Breakthrough (Pre-Baked Static FBOs):** Eliminated per-frame fullscreen 32-obstacle SDF loops by pre-baking arena floor lighting, analytical soft shadows, and 2.5D extruded prism monoliths into cached WebGL2 FBO textures on arena load/resize, plus added an `FX: Ultra / Fast` toggle.

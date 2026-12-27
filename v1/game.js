@@ -6,7 +6,8 @@ const MAPS = [
   { id: 2, name: 'Spiral Citadel', desc: 'Pinwheel dune walls built for high-momentum wrap-arounds.' },
   { id: 3, name: 'Crossfire Canyon', desc: 'Diagonal barrier ribs ideal for anvil-and-hammer wall pins.' },
   { id: 4, name: 'Broken Monoliths', desc: 'Asymmetric desert ruins with unpredictable tactical pockets.' },
-  { id: 5, name: 'The Twin Caldera', desc: 'Dual stone crater basins built for devastating anvil traps!' },
+  { id: 5, name: 'The Twin Caldera', desc: 'Dual stone crater basins built for devastating anvil traps.' },
+  { id: 6, name: 'The Sun Dial', desc: 'Championship radial spokes & sunlit central amphitheater!' },
 ];
 
 const MODES = [
@@ -27,9 +28,14 @@ const FFA_COLORS = ['#f8c23e', '#f44a5c', '#34d8f6', '#4ee884'];
 const TEAM_COLORS = ['#f6c038', '#34d6f6', '#f87c34', '#a080ff'];
 const FFA_NAMES = ['Dune Gold', 'Crimson Spice', 'Oasis Cyan', 'Jade Viper'];
 const TEAM_NAMES = ['Sun Gold', 'Tide Cyan', 'Sun Amber', 'Tide Violet'];
-const CONTROL_LABELS = ['Mouse (Hold=Pinch)', 'W A S D (Shift=Pinch)', 'Arrows (Shift=Pinch)', 'I J K L (Shift=Pinch)'];
+const CONTROL_LABELS = [
+  'Mouse (Hold=Surge)',
+  'W A S D (Shift=Surge)',
+  'Arrows (Shift=Surge)',
+  'I J K L (Shift=Surge)',
+];
 
-const STORAGE_KEY = 'dune_tactics_progress_v2';
+const STORAGE_KEY = 'dune_tactics_progress_v3';
 
 class DuneTacticsApp {
   constructor() {
@@ -40,12 +46,12 @@ class DuneTacticsApp {
     this.canvas = document.getElementById('arena');
     this.ctx = this.canvas.getContext('2d', { alpha: false });
     this.offscreen = document.createElement('canvas');
-    this.offscreen.width = 960;
-    this.offscreen.height = 600;
+    this.offscreen.width = 1120;
+    this.offscreen.height = 630;
     this.offCtx = this.offscreen.getContext('2d');
 
-    this.fbWidth = 960;
-    this.fbHeight = 600;
+    this.fbWidth = 1120;
+    this.fbHeight = 630;
 
     // App state
     this.state = 'menu'; // 'menu' | 'playing' | 'paused' | 'ended'
@@ -66,12 +72,13 @@ class DuneTacticsApp {
     this.keys = new Set();
     this.mouseDown = false;
     this.humanCursors = [
-      { x: 130, y: 300 },
-      { x: 830, y: 300 },
-      { x: 480, y: 110 },
-      { x: 130, y: 470 },
+      { x: 145, y: 315 },
+      { x: 975, y: 315 },
+      { x: 560, y: 115 },
+      { x: 145, y: 495 },
     ];
     this.mouseActive = false;
+    this.prevSurgeMask = 0;
 
     // Telemetry, juice & throttled HUD state
     this.lastTime = performance.now();
@@ -83,12 +90,24 @@ class DuneTacticsApp {
     this.animTime = 0;
     this.shake = 0;
     this.lastWinner = -1;
+    this.victorySlowMo = 0;
+    this.pendingEndState = null;
     this.latestSandCounts = [0, 0, 0, 0];
     this.prevAlive = [true, true, true, true];
     this.shockwaves = [];
     this.lastShockTime = 0;
     this.tickerText = '';
     this.tickerTimer = 0;
+
+    // Atmospheric drifting sunlit desert wind motes
+    this.windMotes = Array.from({ length: 42 }, (_, i) => ({
+      x: (i * 97) % 1120,
+      y: (i * 61) % 630,
+      vx: 36 + (i % 7) * 9,
+      vy: 12 + (i % 5) * 4,
+      size: 1.1 + (i % 3) * 0.55,
+      alpha: 0.14 + (i % 4) * 0.06,
+    }));
 
     this.bindUI();
     this.bindInput();
@@ -97,7 +116,7 @@ class DuneTacticsApp {
 
   loadProgress() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('dune_tactics_progress_v2');
       if (raw) {
         const parsed = JSON.parse(raw);
         return {
@@ -128,6 +147,10 @@ class DuneTacticsApp {
     this.memory = this.wasm.memory;
     this.fbWidth = this.wasm.get_fb_width();
     this.fbHeight = this.wasm.get_fb_height();
+    this.canvas.width = this.fbWidth;
+    this.canvas.height = this.fbHeight;
+    this.offscreen.width = this.fbWidth;
+    this.offscreen.height = this.fbHeight;
 
     // Start live AI attract battle behind menu
     this.wasm.set_duration(120);
@@ -185,13 +208,11 @@ class DuneTacticsApp {
     document.getElementById('sp-diff-section').style.display = isMP ? 'none' : 'block';
     document.getElementById('mp-slots-section').style.display = isMP ? 'block' : 'none';
 
-    // SP Progression badge
     const progEl = document.getElementById('sp-progress-bar');
     if (progEl) {
       progEl.textContent = `★ ${this.progress.clearedMaps.length}/${MAPS.length} Arenas · Wins: ${this.progress.wins} · Streak: ${this.progress.streak} (Best ${this.progress.bestStreak})`;
     }
 
-    // Mode buttons
     const modeRow = document.getElementById('mode-grid');
     modeRow.innerHTML = '';
     MODES.forEach((m, idx) => {
@@ -207,7 +228,6 @@ class DuneTacticsApp {
       modeRow.appendChild(btn);
     });
 
-    // Map buttons (with SP cleared ★ stars!)
     const mapRow = document.getElementById('map-grid');
     mapRow.innerHTML = '';
     MAPS.forEach((mp, idx) => {
@@ -226,7 +246,6 @@ class DuneTacticsApp {
     });
     document.getElementById('map-desc').textContent = MAPS[this.mapIdx].desc;
 
-    // Difficulty & Timer buttons (SP)
     const diffRow = document.getElementById('diff-grid');
     diffRow.innerHTML = '';
     DIFFS.forEach((d, idx) => {
@@ -257,7 +276,6 @@ class DuneTacticsApp {
       timerRow.appendChild(btn);
     });
 
-    // Multiplayer slots + session tally
     if (isMP) {
       const m = MODES[this.modeIdx];
       const colors = m.isTeam ? TEAM_COLORS : FFA_COLORS;
@@ -336,10 +354,13 @@ class DuneTacticsApp {
 
     this.state = 'playing';
     this.lastWinner = -1;
+    this.victorySlowMo = 0;
+    this.pendingEndState = null;
     this.shake = 0;
     this.shockwaves = [];
     this.hudBuiltKey = '';
     this.hudTimer = 1.0;
+    this.prevSurgeMask = 0;
     this.setTicker('');
 
     document.getElementById('menu-overlay').classList.add('hidden');
@@ -353,11 +374,13 @@ class DuneTacticsApp {
 
   openMenu() {
     this.state = 'menu';
+    this.victorySlowMo = 0;
     this.audio.updateCombat(0, 0);
     document.getElementById('menu-overlay').classList.remove('hidden');
     document.getElementById('pause-overlay').classList.add('hidden');
     document.getElementById('end-overlay').classList.add('hidden');
     document.getElementById('hud').classList.add('hidden');
+    this.setTicker('');
     this.renderSetupUI();
     if (this.wasm) {
       this.wasm.init_match(2, this.mapIdx, 1, 0, Math.floor(Math.random() * 1e9));
@@ -365,7 +388,7 @@ class DuneTacticsApp {
   }
 
   togglePause() {
-    if (this.state === 'playing') {
+    if (this.state === 'playing' && this.victorySlowMo <= 0) {
       this.state = 'paused';
       this.audio.updateCombat(0, 0);
       document.getElementById('pause-overlay').classList.remove('hidden');
@@ -391,7 +414,7 @@ class DuneTacticsApp {
     }
   }
 
-  // ---- Input Handling (Mouse + Touch + Keyboard P2/P3/P4 + Gamepad + Focus Pinch) ----
+  // ---- Input Handling (Mouse + Touch + Keyboard P2/P3/P4 + Gamepad + Tactical Surge) ----
   bindInput() {
     const updatePointer = (clientX, clientY) => {
       const rect = this.canvas.getBoundingClientRect();
@@ -465,7 +488,7 @@ class DuneTacticsApp {
 
   applyHumanInputs(dt) {
     const shiftHeld = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-    const spd = 470 * (shiftHeld ? 1.4 : 1.0) * dt;
+    const spd = 495 * (shiftHeld ? 1.38 : 1.0) * dt;
     let focusMask = 0;
 
     if (this.humanMask & 1) {
@@ -518,7 +541,6 @@ class DuneTacticsApp {
       this.wasm.set_cursor(3, this.humanCursors[3].x, this.humanCursors[3].y);
     }
 
-    // Optional Gamepads
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     for (let g = 0; g < pads.length && g < 4; g++) {
       const pad = pads[g];
@@ -536,14 +558,13 @@ class DuneTacticsApp {
       }
     }
 
-    this.currentFocusMask = focusMask;
     this.wasm.set_focus(focusMask);
   }
 
   // ---- WASM State Decoding ----
   readState() {
     const ptr = this.wasm.get_state_ptr();
-    const f = new Float32Array(this.memory.buffer, ptr, 40);
+    const f = new Float32Array(this.memory.buffer, ptr, 46);
     return {
       sand: [f[0], f[1], f[2], f[3]],
       initial: [f[4], f[5], f[6], f[7]],
@@ -569,12 +590,15 @@ class DuneTacticsApp {
       playerCount: Math.round(f[37]),
       isTeam: f[38] > 0.5,
       mode: Math.round(f[39]),
+      surgeEnergy: [f[40], f[41], f[42], f[43]],
+      activeSurgeMask: Math.round(f[44]),
+      overheatMask: Math.round(f[45]),
     };
   }
 
   // ---- Main Loop ----
   loop(now) {
-    // Honest unclamped frame time for FPS counter!
+    // 100% honest unclamped frame time for FPS counter
     const rawDt = Math.max(0.001, (now - this.lastTime) / 1000);
     const dt = Math.min(0.033, Math.max(0.004, rawDt));
     this.lastTime = now;
@@ -595,6 +619,13 @@ class DuneTacticsApp {
       if (this.tickerTimer <= 0) this.setTicker('');
     }
 
+    // Drift atmospheric sunlit desert wind motes
+    const moteDt = this.victorySlowMo > 0 ? dt * 0.3 : dt;
+    for (const m of this.windMotes) {
+      m.x = (m.x + m.vx * moteDt) % this.fbWidth;
+      m.y = (m.y + m.vy * moteDt) % this.fbHeight;
+    }
+
     // Update shockwaves
     for (let i = this.shockwaves.length - 1; i >= 0; i--) {
       const sw = this.shockwaves[i];
@@ -605,63 +636,99 @@ class DuneTacticsApp {
 
     if (this.wasm) {
       if (this.state === 'playing') {
-        this.applyHumanInputs(dt);
-        const winner = this.wasm.step(dt);
-        const st = this.readState();
-        this.latestSandCounts = st.sand.slice(0, st.playerCount);
-        this.audio.updateCombat(st.clashInt, st.encircleInt);
-
-        // Elimination shockwaves + ticker alerts
-        const colors = st.isTeam ? TEAM_COLORS : FFA_COLORS;
-        const names = st.isTeam ? TEAM_NAMES : FFA_NAMES;
-        for (let p = 0; p < st.playerCount; p++) {
-          if (this.prevAlive[p] && st.sand[p] <= 0) {
-            this.prevAlive[p] = false;
-            const [cx, cy] = st.centroids[p];
-            this.shockwaves.push({ x: cx, y: cy, r: 16, speed: 240, life: 0.55, maxLife: 0.55, color: colors[p] });
-            this.shake = Math.max(this.shake, 5.5);
-            this.setTicker(`☠ ${names[p]} ELIMINATED!`, 2.4);
+        if (this.victorySlowMo > 0) {
+          // Dramatic Grand Finale Victory Slow-Mo Climax!
+          this.victorySlowMo -= dt;
+          this.wasm.step(dt * 0.28);
+          this.shake *= 0.92;
+          const st = this.readState();
+          this.drawFrame(st);
+          if (this.victorySlowMo <= 0 && this.pendingEndState) {
+            this.onMatchEnded(this.lastWinner, this.pendingEndState);
+            this.pendingEndState = null;
           }
-        }
+        } else {
+          this.applyHumanInputs(dt);
+          const winner = this.wasm.step(dt);
+          const st = this.readState();
+          this.latestSandCounts = st.sand.slice(0, st.playerCount);
+          this.audio.updateCombat(st.clashInt, st.encircleInt);
 
-        // Subtle tactile screen shake & shockwave during heavy encirclement crush
-        const targetShake = Math.min(4.2, st.encircleInt * 0.05);
-        this.shake = this.shake * 0.85 + targetShake * 0.15;
+          // Play crisp whoosh on human Surge activation
+          const newHumanSurge = (st.activeSurgeMask & this.humanMask) & ~this.prevSurgeMask;
+          if (newHumanSurge) {
+            this.audio.playSurge();
+          }
+          this.prevSurgeMask = st.activeSurgeMask & this.humanMask;
 
-        if (st.encircleInt > 18 && this.animTime - this.lastShockTime > 0.65) {
-          this.lastShockTime = this.animTime;
-          const hsCount = this.wasm.get_hotspot_count();
-          if (hsCount > 0) {
-            const hsPtr = this.wasm.get_hotspots_ptr();
-            const hs = new Float32Array(this.memory.buffer, hsPtr, hsCount * 6);
-            this.shockwaves.push({
-              x: hs[0],
-              y: hs[1],
-              r: hs[2] * 0.6,
-              speed: 145,
-              life: 0.42,
-              maxLife: 0.42,
-              color: '#ffe89e',
-            });
-            if (!this.tickerText) {
-              this.setTicker('⚡ ENCIRCLEMENT CRUSH ACTIVE (×5)', 1.4);
+          const colors = st.isTeam ? TEAM_COLORS : FFA_COLORS;
+          const names = st.isTeam ? TEAM_NAMES : FFA_NAMES;
+          for (let p = 0; p < st.playerCount; p++) {
+            if (this.prevAlive[p] && st.sand[p] <= 0) {
+              this.prevAlive[p] = false;
+              const [cx, cy] = st.centroids[p];
+              this.shockwaves.push({ x: cx, y: cy, r: 16, speed: 270, life: 0.6, maxLife: 0.6, color: colors[p] });
+              this.shake = Math.max(this.shake, 5.8);
+              this.setTicker(`☠ ${names[p]} ELIMINATED!`, 2.2);
             }
           }
-        }
 
-        // Throttled in-place HUD updates (~10Hz)
-        this.hudTimer += dt;
-        if (this.hudTimer >= 0.1) {
-          this.hudTimer = 0;
-          this.updateHUD(st, false);
-        }
+          const targetShake = Math.min(4.2, st.encircleInt * 0.05);
+          this.shake = this.shake * 0.85 + targetShake * 0.15;
 
-        this.drawFrame(st);
+          if (st.encircleInt > 18 && this.animTime - this.lastShockTime > 0.65) {
+            this.lastShockTime = this.animTime;
+            const hsCount = this.wasm.get_hotspot_count();
+            if (hsCount > 0) {
+              const hsPtr = this.wasm.get_hotspots_ptr();
+              const hs = new Float32Array(this.memory.buffer, hsPtr, hsCount * 6);
+              this.shockwaves.push({
+                x: hs[0],
+                y: hs[1],
+                r: hs[2] * 0.6,
+                speed: 155,
+                life: 0.44,
+                maxLife: 0.44,
+                color: '#ffe89e',
+              });
+              if (!this.tickerText) {
+                this.setTicker('⚡ ENCIRCLEMENT CRUSH ACTIVE (×6)', 1.4);
+              }
+            }
+          }
 
-        if (winner >= 0 && this.lastWinner < 0) {
-          this.lastWinner = winner;
-          this.updateHUD(st, false);
-          this.onMatchEnded(winner, st);
+          this.hudTimer += dt;
+          if (this.hudTimer >= 0.1) {
+            this.hudTimer = 0;
+            this.updateHUD(st, false);
+          }
+
+          this.drawFrame(st);
+
+          if (winner >= 0 && this.lastWinner < 0) {
+            this.lastWinner = winner;
+            this.updateHUD(st, false);
+            this.pendingEndState = st;
+            this.victorySlowMo = 0.95;
+            this.shake = 6.5;
+            const winCol =
+              winner === 99
+                ? '#f8c23e'
+                : st.isTeam
+                ? winner === 0
+                  ? '#f8c23e'
+                  : '#34d6f6'
+                : colors[winner];
+            this.shockwaves.push({
+              x: this.fbWidth * 0.5,
+              y: this.fbHeight * 0.5,
+              r: 30,
+              speed: 480,
+              life: 0.9,
+              maxLife: 0.9,
+              color: winCol,
+            });
+          }
         }
       } else if (this.state === 'menu') {
         const w = this.wasm.step(dt);
@@ -680,7 +747,7 @@ class DuneTacticsApp {
     requestAnimationFrame((t) => this.loop(t));
   }
 
-  // ---- Canvas2D Composite Rendering (WASM 2.5D Framebuffer + Carved Sandstone + Vortex Rings) ----
+  // ---- Canvas2D Composite Rendering ----
   drawFrame(st) {
     const fbPtr = this.wasm.get_fb_ptr();
     const fbBytes = new Uint8ClampedArray(this.memory.buffer, fbPtr, this.fbWidth * this.fbHeight * 4);
@@ -696,7 +763,7 @@ class DuneTacticsApp {
     }
     ctx.drawImage(this.offscreen, 0, 0);
 
-    // 2. Draw carved sunlit sandstone monoliths (floor shadows are already pre-baked in WASM!)
+    // 2. Draw sunlit carved sandstone monoliths
     const obsCount = this.wasm.get_obstacle_count();
     const obsPtr = this.wasm.get_obstacles_ptr();
     const obs = new Float32Array(this.memory.buffer, obsPtr, obsCount * 6);
@@ -713,10 +780,9 @@ class DuneTacticsApp {
       ctx.save();
       ctx.translate(x, y);
       if (kind === 0) {
-        // Sunlit carved desert monolith pillar
         const grad = ctx.createRadialGradient(-hx * 0.38, -hx * 0.38, hx * 0.08, 0, 0, hx);
-        grad.addColorStop(0, '#9c8369');
-        grad.addColorStop(0.55, '#645243');
+        grad.addColorStop(0, '#a48a6f');
+        grad.addColorStop(0.55, '#685545');
         grad.addColorStop(1, '#382d26');
 
         ctx.beginPath();
@@ -725,20 +791,19 @@ class DuneTacticsApp {
         ctx.fill();
 
         ctx.lineWidth = 2.2;
-        ctx.strokeStyle = 'rgba(255, 224, 168, 0.42)';
+        ctx.strokeStyle = 'rgba(255, 226, 170, 0.44)';
         ctx.stroke();
 
-        // Carved inner capstone ring
         ctx.beginPath();
         ctx.arc(-hx * 0.06, -hx * 0.06, hx * 0.58, 0, Math.PI * 2);
         ctx.lineWidth = 1.4;
-        ctx.strokeStyle = 'rgba(255, 234, 190, 0.22)';
+        ctx.strokeStyle = 'rgba(255, 236, 194, 0.24)';
         ctx.stroke();
       } else {
         ctx.rotate(ang);
         const grad = ctx.createLinearGradient(-hx, -hy, hx, hy);
-        grad.addColorStop(0, '#987f66');
-        grad.addColorStop(0.5, '#625042');
+        grad.addColorStop(0, '#9e846a');
+        grad.addColorStop(0.5, '#645243');
         grad.addColorStop(1, '#362b25');
 
         this.roundRect(ctx, -hx, -hy, hx * 2, hy * 2, 6);
@@ -746,32 +811,39 @@ class DuneTacticsApp {
         ctx.fill();
 
         ctx.lineWidth = 2;
-        ctx.strokeStyle = 'rgba(255, 224, 168, 0.38)';
+        ctx.strokeStyle = 'rgba(255, 226, 170, 0.40)';
         ctx.stroke();
 
-        // Chiseled inner bevel
         this.roundRect(ctx, -hx + 4, -hy + 4, hx * 2 - 8, hy * 2 - 8, 3);
         ctx.lineWidth = 1.1;
-        ctx.strokeStyle = 'rgba(255, 232, 185, 0.18)';
+        ctx.strokeStyle = 'rgba(255, 234, 188, 0.19)';
         ctx.stroke();
       }
       ctx.restore();
     }
 
-    // 3. Draw expanding shockwave rings
+    // 3. Draw atmospheric sunlit desert wind motes
+    ctx.save();
+    for (const m of this.windMotes) {
+      ctx.fillStyle = `rgba(255, 224, 165, ${m.alpha})`;
+      ctx.fillRect(m.x, m.y, m.size * 2.2, m.size);
+    }
+    ctx.restore();
+
+    // 4. Draw expanding shockwave rings
     for (const sw of this.shockwaves) {
       const alpha = Math.max(0, sw.life / sw.maxLife);
       ctx.save();
       ctx.beginPath();
       ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
       ctx.strokeStyle = sw.color;
-      ctx.globalAlpha = alpha * 0.78;
-      ctx.lineWidth = 2.5 + alpha * 2.5;
+      ctx.globalAlpha = alpha * 0.8;
+      ctx.lineWidth = 2.5 + alpha * 2.8;
       ctx.stroke();
       ctx.restore();
     }
 
-    // 4. Draw Encirclement Pressure-Vortex Telegraphing Rings!
+    // 5. Draw Encirclement Pressure-Vortex Telegraphing Rings
     const hsCount = this.wasm.get_hotspot_count();
     const hsPtr = this.wasm.get_hotspots_ptr();
     const hs = new Float32Array(this.memory.buffer, hsPtr, hsCount * 6);
@@ -787,21 +859,21 @@ class DuneTacticsApp {
       ctx.save();
       ctx.translate(hx, hy);
 
-      const glow = ctx.createRadialGradient(0, 0, r * 0.15, 0, 0, r * 1.3);
-      glow.addColorStop(0, `rgba(255, 248, 210, ${0.26 * inten})`);
-      glow.addColorStop(0.65, `rgba(255, 148, 52, ${0.20 * inten})`);
+      const glow = ctx.createRadialGradient(0, 0, r * 0.15, 0, 0, r * 1.32);
+      glow.addColorStop(0, `rgba(255, 248, 212, ${0.28 * inten})`);
+      glow.addColorStop(0.65, `rgba(255, 148, 52, ${0.21 * inten})`);
       glow.addColorStop(1, 'rgba(255, 90, 30, 0)');
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(0, 0, r * 1.3, 0, Math.PI * 2);
+      ctx.arc(0, 0, r * 1.32, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.rotate(this.animTime * 2.6);
+      ctx.rotate(this.animTime * 2.8);
       ctx.beginPath();
       ctx.setLineDash([8, 6]);
       ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.lineWidth = 2.4;
-      ctx.strokeStyle = `rgba(255, 236, 170, ${0.58 + inten * 0.4})`;
+      ctx.strokeStyle = `rgba(255, 236, 170, ${0.6 + inten * 0.38})`;
       ctx.stroke();
       ctx.setLineDash([]);
 
@@ -814,7 +886,7 @@ class DuneTacticsApp {
         ctx.lineTo(cr, 0);
         ctx.lineTo(cr + 7, 5);
         ctx.lineWidth = 2.2;
-        ctx.strokeStyle = `rgba(255, 250, 224, ${0.72 + inten * 0.28})`;
+        ctx.strokeStyle = `rgba(255, 250, 224, ${0.74 + inten * 0.26})`;
         ctx.stroke();
         ctx.restore();
       }
@@ -824,13 +896,13 @@ class DuneTacticsApp {
         ctx.save();
         ctx.font = '700 11px ui-monospace, SFMono-Regular, Menlo, monospace';
         ctx.textAlign = 'center';
-        const mult = Math.min(5, Math.max(3, Math.round(2.5 + inten * 2.8)));
-        const label = inten > 0.52 ? `CRUSH ×${mult}` : 'ENCIRCLED';
+        const mult = Math.min(7, Math.max(3, Math.round(3.0 + inten * 3.8)));
+        const label = inten > 0.48 ? `CRUSH ×${mult}` : 'ENCIRCLED';
         const tw = ctx.measureText(label).width + 12;
         ctx.fillStyle = 'rgba(20, 14, 18, 0.84)';
         this.roundRect(ctx, hx - tw / 2, hy - r - 22, tw, 17, 4);
         ctx.fill();
-        ctx.strokeStyle = 'rgba(255, 224, 138, 0.8)';
+        ctx.strokeStyle = 'rgba(255, 224, 138, 0.82)';
         ctx.lineWidth = 1;
         ctx.stroke();
         ctx.fillStyle = '#fff4c8';
@@ -839,7 +911,7 @@ class DuneTacticsApp {
       }
     }
 
-    // 5. Draw Player Cursors & Direct Pull Tethers
+    // 6. Draw Player Cursors, Radial Surge Energy Arcs & Direct Pull Tethers
     if (this.state !== 'menu') {
       const colors = st.isTeam ? TEAM_COLORS : FFA_COLORS;
       for (let p = 0; p < st.playerCount; p++) {
@@ -848,40 +920,68 @@ class DuneTacticsApp {
         const [mx, my] = st.centroids[p];
         const col = colors[p];
         const isHuman = (this.humanMask & (1 << p)) !== 0;
-        const isFocused = (this.currentFocusMask & (1 << p)) !== 0;
+        const isSurging = (st.activeSurgeMask & (1 << p)) !== 0;
+        const isOverheat = (st.overheatMask & (1 << p)) !== 0;
+        const energy = st.surgeEnergy[p];
 
+        // Direct-pull tether
         ctx.save();
         ctx.beginPath();
         ctx.setLineDash([4, 6]);
         ctx.moveTo(mx, my);
         ctx.lineTo(cx, cy);
-        ctx.strokeStyle = col + (isFocused ? '88' : '44');
-        ctx.lineWidth = isFocused ? 2.2 : 1.5;
+        ctx.strokeStyle = col + (isSurging ? 'aa' : '44');
+        ctx.lineWidth = isSurging ? 2.6 : 1.5;
         ctx.stroke();
         ctx.setLineDash([]);
 
         ctx.translate(cx, cy);
-        const rad = isHuman ? (isFocused ? 11 : 15) : 11;
-        if (isFocused) {
+        const rad = isHuman ? (isSurging ? 12 : 15) : 11;
+
+        // Golden vortex glow when Surging!
+        if (isSurging) {
+          const sg = ctx.createRadialGradient(0, 0, 2, 0, 0, 32);
+          sg.addColorStop(0, 'rgba(255, 248, 210, 0.42)');
+          sg.addColorStop(0.55, col + '55');
+          sg.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = sg;
           ctx.beginPath();
-          ctx.arc(0, 0, rad + 7, 0, Math.PI * 2);
-          ctx.strokeStyle = col + '77';
-          ctx.lineWidth = 1.6;
-          ctx.stroke();
+          ctx.arc(0, 0, 32, 0, Math.PI * 2);
+          ctx.fill();
         }
+
+        // Radial Surge Stamina Arc for human players (shows true risk-reward charge/overheat!)
+        if (isHuman) {
+          const arcR = rad + 6;
+          ctx.beginPath();
+          ctx.arc(0, 0, arcR, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+          ctx.lineWidth = 2.4;
+          ctx.stroke();
+
+          if (energy > 0.01) {
+            ctx.beginPath();
+            ctx.arc(0, 0, arcR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * energy);
+            ctx.strokeStyle = isOverheat ? '#ff6b6b' : isSurging ? '#fff3b0' : col;
+            ctx.lineWidth = 2.6;
+            ctx.stroke();
+          }
+        }
+
+        // Core reticle ring
         ctx.beginPath();
         ctx.arc(0, 0, rad, 0, Math.PI * 2);
-        ctx.strokeStyle = col;
-        ctx.lineWidth = isHuman ? 2.5 : 1.6;
+        ctx.strokeStyle = isSurging ? '#fff7d6' : col;
+        ctx.lineWidth = isHuman ? 2.4 : 1.6;
         ctx.stroke();
 
-        ctx.rotate(this.animTime * (isHuman ? (isFocused ? 5.2 : 2.2) : -1.2));
+        ctx.rotate(this.animTime * (isHuman ? (isSurging ? 6.5 : 2.2) : -1.2));
         for (let k = 0; k < 4; k++) {
           ctx.rotate(Math.PI / 2);
           ctx.beginPath();
           ctx.moveTo(rad - 3, 0);
           ctx.lineTo(rad + 5, 0);
-          ctx.strokeStyle = col;
+          ctx.strokeStyle = isSurging ? '#fff7d6' : col;
           ctx.lineWidth = isHuman ? 2.2 : 1.4;
           ctx.stroke();
         }
@@ -895,9 +995,9 @@ class DuneTacticsApp {
         ctx.save();
         ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, monospace';
         ctx.textAlign = 'center';
-        const tag = isHuman ? `P${p + 1}` : `AI${p + 1}`;
-        ctx.fillStyle = col;
-        ctx.fillText(tag, cx, cy - (isHuman ? 21 : 16));
+        const tag = isHuman ? (isSurging ? `P${p + 1} ⚡` : `P${p + 1}`) : `AI${p + 1}`;
+        ctx.fillStyle = isSurging ? '#fff3c4' : col;
+        ctx.fillText(tag, cx, cy - (isHuman ? 25 : 16));
         ctx.restore();
       }
     }
@@ -919,7 +1019,7 @@ class DuneTacticsApp {
     ctx.closePath();
   }
 
-  // ---- Throttled In-Place HUD Updates (no per-frame innerHTML thrash!) ----
+  // ---- Throttled In-Place HUD Updates + Dominance Tug-of-War Bar ----
   updateHUD(st, forceBuild) {
     const mins = Math.floor(st.timeLeft / 60);
     const secs = Math.floor(st.timeLeft % 60);
@@ -928,6 +1028,7 @@ class DuneTacticsApp {
     timerEl.classList.toggle('urgent', st.timeLeft <= 20);
 
     const barsEl = document.getElementById('hud-bars');
+    const domEl = document.getElementById('hud-dom-bar');
     const buildKey = `${st.isTeam ? 'T' : 'F'}-${st.playerCount}-${this.humanMask}`;
     const colors = st.isTeam ? TEAM_COLORS : FFA_COLORS;
     const names = st.isTeam ? TEAM_NAMES : FFA_NAMES;
@@ -951,8 +1052,13 @@ class DuneTacticsApp {
             <div class="hud-track"><div class="hud-fill" id="hfill-1" style="width:100%;background:linear-gradient(90deg,#34d6f6,#a080ff)"></div></div>
           </div>
         `;
+        domEl.innerHTML = `
+          <div id="dom-0" class="dom-seg" style="width:50%;background:linear-gradient(90deg,#f6c038,#f87c34)"></div>
+          <div id="dom-1" class="dom-seg" style="width:50%;background:linear-gradient(90deg,#34d6f6,#a080ff)"></div>
+        `;
       } else {
         let html = '';
+        let domHtml = '';
         for (let i = 0; i < st.playerCount; i++) {
           const isHuman = (this.humanMask & (1 << i)) !== 0;
           html += `
@@ -964,8 +1070,10 @@ class DuneTacticsApp {
               <div class="hud-track"><div class="hud-fill" id="hfill-${i}" style="width:100%;background:${colors[i]}"></div></div>
             </div>
           `;
+          domHtml += `<div id="dom-${i}" class="dom-seg" style="width:${100 / st.playerCount}%;background:${colors[i]}"></div>`;
         }
         barsEl.innerHTML = html;
+        domEl.innerHTML = domHtml;
       }
     }
 
@@ -974,6 +1082,7 @@ class DuneTacticsApp {
       const sunInit = Math.max(1, st.initial[0] + st.initial[2]);
       const tideNow = Math.round(st.sand[1] + st.sand[3]);
       const tideInit = Math.max(1, st.initial[1] + st.initial[3]);
+      const tot = Math.max(1, sunNow + tideNow);
       const sunEnc = Math.round(st.encircleKills[0] + st.encircleKills[2]);
       const tideEnc = Math.round(st.encircleKills[1] + st.encircleKills[3]);
       document.getElementById('hcnt-0').textContent = sunNow;
@@ -982,7 +1091,12 @@ class DuneTacticsApp {
       document.getElementById('hcnt-1').textContent = tideNow;
       document.getElementById('henc-1').textContent = `⚡${tideEnc}`;
       document.getElementById('hfill-1').style.width = `${(tideNow / tideInit) * 100}%`;
+      document.getElementById('dom-0').style.width = `${(sunNow / tot) * 100}%`;
+      document.getElementById('dom-1').style.width = `${(tideNow / tot) * 100}%`;
     } else {
+      let tot = 0;
+      for (let i = 0; i < st.playerCount; i++) tot += st.sand[i];
+      tot = Math.max(1, tot);
       for (let i = 0; i < st.playerCount; i++) {
         const now = Math.round(st.sand[i]);
         const init = Math.max(1, st.initial[i]);
@@ -991,6 +1105,7 @@ class DuneTacticsApp {
         document.getElementById(`hcnt-${i}`).textContent = now;
         document.getElementById(`henc-${i}`).textContent = `⚡${enc}`;
         document.getElementById(`hfill-${i}`).style.width = `${(now / init) * 100}%`;
+        document.getElementById(`dom-${i}`).style.width = `${(now / tot) * 100}%`;
       }
     }
   }
@@ -1103,7 +1218,7 @@ class DuneTacticsApp {
   exposeHook() {
     const app = this;
     window.__SAND_SWARM__ = {
-      version: '2.0.0',
+      version: '3.0.0',
       get mode() {
         return MODES[app.modeIdx].key;
       },

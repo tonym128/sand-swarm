@@ -1,0 +1,150 @@
+{
+  "episode_badge": "SAND SWARM • EPISODE 03",
+  "round_badge": "ROUND 03: VETERAN CLIMAX",
+  "music_style": "tension",
+  "voice": {
+    "voice": "am_michael",
+    "speed": 1.08
+  },
+  "scenes": [
+    {
+      "type": "title_card",
+      "kicker": "SAND SWARM ARENA • SEASON 1",
+      "title": "EPISODE 03: FINAL SHOWDOWN?",
+      "subtitle": "Three Titans Hit Peak Form — First Perfect 10s — And A Shock Twist!",
+      "narration": "Welcome to Episode Three of Sand Swarm Arena! All three veterans just delivered their absolute peak builds, including our first perfect tens of the entire season. We were seconds away from handing over the trophy — until the arena sirens went off!",
+      "sfx": "hit",
+      "min_duration": 6.5,
+      "contestants": [
+        {"id": "v2", "name": "PRISM SANDS", "stack": "#1 • 65/70 (10/10 GFX!)"},
+        {"id": "v3", "name": "SANDSTORM 3D", "stack": "#2 • 62/70 (+8 SURGE)"},
+        {"id": "v1", "name": "Dune Tactics", "stack": "#3 • 61/70 (+21 ARC!)"}
+      ]
+    },
+    {
+      "type": "contestant_spotlight",
+      "entry_id": "v2",
+      "name": "PRISM SANDS",
+      "stack": "C++17 WASM (35 KB) + WebGL2 2.5D",
+      "badge": "BENCHMARK #1 • 65/70",
+      "media": "/home/tonym/Projects/games/pc/swarm/media/round-03/captures/v2-gameplay.mp4",
+      "media_label": "LIVE R3 CAPTURE • V2 PRISM SANDS",
+      "score": 65,
+      "delta": "+7",
+      "highlights": [
+        "First PERFECT 10s: 10/10 Graphics & Fun Factor!",
+        "4-tier dominance crush (1x to 6x) + single pills",
+        "Recessed obsidian top HUD safe rail (y >= 64)",
+        "Prism Surge overdrive + 7th arena Prism Crown"
+      ],
+      "narration": "V2 Prism Sands sets the veteran benchmark! Every Round Two flaw vanished: four-tier dominance encirclement ended four-second meltdowns, stacked pills collapsed into crisp focal callouts, a recessed HUD rail cleared the top edge, and Prism Surge plus slow-mo shatters earned our first perfect tens!",
+      "sfx": "whoosh",
+      "min_duration": 8.5
+    },
+    {
+      "type": "contestant_spotlight",
+      "entry_id": "v3",
+      "name": "SANDSTORM 3D",
+      "stack": "Rust WASM (232 KB) + WebGL2 3D",
+      "badge": "SOLE #2 • +8 PTS",
+      "media": "/home/tonym/Projects/games/pc/swarm/media/round-03/captures/v3-gameplay.mp4",
+      "media_label": "LIVE R3 CAPTURE • V3 SANDSTORM 3D",
+      "score": 62,
+      "delta": "+8",
+      "highlights": [
+        "Breaks the tie with a +8 surge to 62 out of 70!",
+        "Directional monolith wall-pinning (dot > 0.28)",
+        "Alpha-blended plasma embers — zero white blowout",
+        "Sandstorm Surge + 84 3D dust motes + victory orbit"
+      ],
+      "narration": "V3 Sandstorm 3D roars back into sole second place! Crisp alpha-blended plasma embers banished the white spark blowout, the three-by-two arena grid killed the title scrollbar, and directional monolith anvil math plus Sandstorm Surge and eighty-four 3D dust motes make every fight look cinematic!",
+      "sfx": "whoosh",
+      "min_duration": 8.5
+    },
+    {
+      "type": "contestant_spotlight",
+      "entry_id": "v1",
+      "name": "Dune Tactics",
+      "stack": "Rust WASM (279 KB) + Canvas2D 2.5D",
+      "badge": "+21 SEASON ARC!",
+      "media": "/home/tonym/Projects/games/pc/swarm/media/round-03/captures/v1-gameplay.mp4",
+      "media_label": "LIVE R3 CAPTURE • V1 DUNE TACTICS",
+      "score": 61,
+      "delta": "+7",
+      "highlights": [
+        "Legendary +21-pt climb from 40 to 61 out of 70!",
+        "Full-bleed 16:9 widescreen & zero ghost ticker",
+        "Overheat Tactical Surge + 7th arena The Sun Dial",
+        "#1 solo speed + 100% verified kill attribution"
+      ],
+      "narration": "And salute V1 Dune Tactics! Climbing twenty-one points since Round One to finish just a single point behind V3! Full-bleed widescreen, overheat-gated Tactical Surge, The Sun Dial seventh arena, and the cleanest combat pacing in the field — V1 proved speed and craft can win hearts!",
+      "sfx": "whoosh",
+      "min_duration": 8.5
+    },
+    {
+      "type": "scoreboard_reveal",
+      "speaker": "JUDGE",
+      "voice": "bm_george",
+      "speed": 1.04,
+      "title": "ROUND 03 VETERAN STANDINGS",
+      "subtitle": "CHAMPIONSHIP ON HOLD — ALL 3 VETERANS ABOVE 60/70!",
+      "narration": "Here are the official Round Three veteran scores! In third, V1 Dune Tactics at sixty-one, completing a twenty-one point climb. In second, V3 Sandstorm 3D surges eight points to sixty-two. And leading the veterans with sixty-five out of seventy and two perfect tens: V2 Prism Sands!",
+      "sfx": "fanfare",
+      "min_duration": 9.5,
+      "rows": [
+        {
+          "rank": 1,
+          "entry_id": "v2",
+          "name": "PRISM SANDS",
+          "stack": "C++17 + WebGL2 2.5D",
+          "total": 65,
+          "delta": 7,
+          "scores": {"fun": 9, "gameplay": 9, "gameLoop": 9, "replayability": 9, "graphics": 10, "funFactor": 10, "changeOverTime": 9}
+        },
+        {
+          "rank": 2,
+          "entry_id": "v3",
+          "name": "SANDSTORM 3D",
+          "stack": "Rust + WebGL2 3D",
+          "total": 62,
+          "delta": 8,
+          "scores": {"fun": 9, "gameplay": 9, "gameLoop": 9, "replayability": 8, "graphics": 9, "funFactor": 9, "changeOverTime": 9}
+        },
+        {
+          "rank": 3,
+          "entry_id": "v1",
+          "name": "Dune Tactics",
+          "stack": "Rust + Canvas2D 2.5D",
+          "total": 61,
+          "delta": 7,
+          "scores": {"fun": 9, "gameplay": 9, "gameLoop": 9, "replayability": 9, "graphics": 8, "funFactor": 8, "changeOverTime": 9}
+        }
+      ]
+    },
+    {
+      "type": "cliffhanger_card",
+      "kicker": "BREAKING PLOT TWIST • CHAMPIONSHIP ON HOLD!",
+      "title": "WAIT — A CHALLENGER APPROACHES!",
+      "narration": "Hold the confetti! Lock the trophy case! A shock fourth contender, V4, is storming into the arena — built in the brand-new Blood systems language compiled straight to WebAssembly and WebGL2! Can a wildcard newcomer survive the veterans and steal the crown? Don't miss the Wildcard Showdown!",
+      "sfx": "riser",
+      "min_duration": 8.0,
+      "targets": [
+        {
+          "entry_id": "v4",
+          "headline": "WILDCARD LATE ENTRY: Blood Language -> WASM + WebGL2!",
+          "detail": "Must pass all 7 Hard Gates on Debut, then gets a Catch-Up Round to challenge 65/70!"
+        },
+        {
+          "entry_id": "v2",
+          "headline": "The Target On The Wall: 65/70 & Two Perfect 10s",
+          "detail": "V2 Prism Sands leads the veterans — but the trophy stays locked until V4 plays!"
+        },
+        {
+          "entry_id": "v3",
+          "headline": "Four-Way Grand Finale Coming Next!",
+          "detail": "V1 (61), V3 (62), V2 (65), and Wildcard V4 — who will claim Season 1?"
+        }
+      ]
+    }
+  ]
+}

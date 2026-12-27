@@ -1,5 +1,5 @@
 {
-  "currentRound": 2,
+  "currentRound": 3,
   "categories": [
     "fun",
     "gameplay",
@@ -13,7 +13,7 @@
     {
       "id": "v1",
       "name": "Dune Tactics",
-      "tagline": "2.5D sunlit Rust WASM granular warfare with vortex encirclement & Focus Pinch",
+      "tagline": "Full-bleed 16:9 sunlit Rust WASM granular warfare with Tactical Surge & 6x-7x encirclement",
       "stack": "Rust WASM + Canvas2D 2.5D + Web Audio",
       "rounds": [
         {
@@ -45,13 +45,28 @@
           "total": 54,
           "rank": 2,
           "summary": "Round 2 Most Improved (+14)! Bevel-lit 2.5D desert overhaul at 30.5 FPS (+56% faster!), zero-clip 720p, best 1.4x encirclement balance & 100% kill attribution, Focus Pinch, and SP/MP progression."
+        },
+        {
+          "round": 3,
+          "scores": {
+            "fun": 9,
+            "gameplay": 9,
+            "gameLoop": 9,
+            "replayability": 9,
+            "graphics": 8,
+            "funFactor": 8,
+            "changeOverTime": 9
+          },
+          "total": 61,
+          "rank": 3,
+          "summary": "Epic +21 season arc! Full-bleed 16:9 widescreen, zero ghost ticker, overheat Tactical Surge, best combat pacing & 100% kill attribution, 7th arena (The Sun Dial), wind motes, slow-mo climax, and #1 solo speed."
         }
       ]
     },
     {
       "id": "v2",
       "name": "PRISM SANDS",
-      "tagline": "Full-bleed 2.5D lit & shaded crystal-sand battleground with pre-baked WebGL2 FBOs",
+      "tagline": "Full-bleed 2.5D lit & shaded crystal-sand battleground with pre-baked WebGL2 FBOs & Prism Surge",
       "stack": "C++17 Emscripten WASM + WebGL2 2.5D + Web Audio",
       "rounds": [
         {
@@ -83,13 +98,28 @@
           "total": 58,
           "rank": 1,
           "summary": "NEW #1 (+11)! Pre-baked WebGL2 FBOs rocketed real FPS 5.3x-6.2x to 13.8 avg (faster than v3!), full-bleed 16:9, honest FPS, shockwaves & 2v2 totals; needs toned 9.5x pacing, de-clustered pills, and HUD safe margin."
+        },
+        {
+          "round": 3,
+          "scores": {
+            "fun": 9,
+            "gameplay": 9,
+            "gameLoop": 9,
+            "replayability": 9,
+            "graphics": 10,
+            "funFactor": 10,
+            "changeOverTime": 9
+          },
+          "total": 65,
+          "rank": 1,
+          "summary": "Veteran Benchmark #1 (+7) with our first perfect 10s (Graphics 10, Fun Factor 10)! Dominance-checked 4-tier encirclement, single de-clustered crush callouts, recessed top HUD safe rail, Prism Surge, 7th arena (Prism Crown), & slow-mo climax — Championship on hold for Wildcard v4!"
         }
       ]
     },
     {
       "id": "v3",
       "name": "SANDSTORM 3D",
-      "tagline": "Sculpt 3D dunes, pin rivals against monolith anvils, and crush from the outside",
+      "tagline": "Sculpt sunlit 3D dunes, pin rivals into monolith anvils, and ignite Sandstorm Surge",
       "stack": "Rust WASM + WebGL2 3D Diorama + Web Audio",
       "rounds": [
         {
@@ -121,6 +151,21 @@
           "total": 54,
           "rank": 2,
           "summary": "Tied #2 (+4)! Delivered Monolith Anvil wall-pin crushes, docked banner, grouped 2v2 HUD, X-ray cursor spires, floor trails/scorches, and +43% p10 FPS; held back by mutual anvil meltdowns, title scrollbar, and white spark blowout."
+        },
+        {
+          "round": 3,
+          "scores": {
+            "fun": 9,
+            "gameplay": 9,
+            "gameLoop": 9,
+            "replayability": 8,
+            "graphics": 9,
+            "funFactor": 9,
+            "changeOverTime": 9
+          },
+          "total": 62,
+          "rank": 2,
+          "summary": "Sole #2 (+8)! Gold-standard directional monolith anvil math (dot > 0.28 + 1.25x dominance), crisp alpha-blended plasma embers (zero white blowout!), zero-scrollbar 3x2 modal, Sandstorm Surge, 84 3D dust motes, backface culling, and victory camera orbit!"
         }
       ]
     }

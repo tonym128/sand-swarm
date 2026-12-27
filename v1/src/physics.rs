@@ -2,8 +2,8 @@ use crate::maps::{Obstacle, ARENA_H, ARENA_W};
 
 pub const MAX_PARTICLES: usize = 4800;
 pub const MAX_SPARKS: usize = 640;
-pub const GRID_W: usize = 96;
-pub const GRID_H: usize = 60;
+pub const GRID_W: usize = 112;
+pub const GRID_H: usize = 63;
 pub const NUM_CELLS: usize = GRID_W * GRID_H;
 pub const CELL_SIZE: f32 = 10.0;
 pub const INV_CELL: f32 = 1.0 / CELL_SIZE;
@@ -191,7 +191,7 @@ pub fn step_physics_and_combat(
         let owner = (p.owner & 3) as usize;
         let (cx, cy) = cursors[owner];
         let focused = (focus_mask & (1 << owner)) != 0;
-        let pull_accel = if focused { base_pull * 1.32 } else { base_pull };
+        let pull_accel = if focused { base_pull * 1.55 } else { base_pull };
         let dx = cx - p.x;
         let dy = cy - p.y;
         let dist2 = dx * dx + dy * dy;
@@ -403,17 +403,17 @@ pub fn step_physics_and_combat(
             last_enemy_owner = best_o;
         }
 
-        // Balanced combat DPS:
-        // Direct clash: crisp tactical attrition (~24-41 HP/sec -> ~2.4-4.1s TTK)
-        // Encirclement crush: ~4.5x-5x faster decisive melt (~110-220 HP/sec -> ~0.45-0.9s TTK)!
+        // Balanced combat DPS (Round 3 Finale):
+        // Direct clash: deliberate tactical pushing (~18-30 HP/sec -> ~3.3-5.5s TTK)
+        // Encirclement crush: ~6x-7x faster decisive melt (~115-225 HP/sec -> ~0.45-0.85s TTK)!
         let mut dmg = 0.0f32;
         if direct_contacts > 0 {
             let c = (direct_contacts as f32).min(4.0);
-            dmg += (19.0 + c * 5.5) * dt;
+            dmg += (14.0 + c * 4.0) * dt;
             metrics.clash_intensity += 1.0;
         }
         if new_enc > 0.24 {
-            let crush_dps = 110.0 + new_enc * 115.0;
+            let crush_dps = 115.0 + new_enc * 115.0;
             dmg += crush_dps * dt;
         }
         dmg_acc[i] = dmg;

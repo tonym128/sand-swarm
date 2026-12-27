@@ -39,6 +39,19 @@ chmod +x build.sh
 ```
 Then serve the repo root via `./serve.sh` and open `/v3/index.html`.
 
+## Round 3 Championship Changelog (Grand Finale)
+- **Directional Monolith Wall-Pinning & Rebalanced Combat Pacing (`src/lib.rs`):**
+  - Fixed mutual central-monolith meltdowns: wall-pinning now verifies directional pressure (`dot(to_enemy, wall_normal) > 0.28`) AND strict outer-ring outnumbered dominance (`> 1.25×` enemy ratio).
+  - Tuned head-on clash (~4.5s TTK) vs. flank (~1.5s) vs. full encirclement (~0.8s) vs. Monolith Anvil crush (~0.65s) so battles breathe and flanking plays feel decisive and readable.
+- **Active Micro-Skill: Sandstorm Surge (`src/lib.rs`, `main.js`, `renderer.js`, `audio.js`):**
+  - Hold **Left-Click** (P1), **Right-Shift** (P2), **Left-Shift** (P3), or **O** (P4) to ignite **Sandstorm Surge** (`1.55×` direct cursor pull — strictly zero pathfinding!) with a real risk-reward **heat/stamina gauge** and `2.0s` overheat cooldown if drained.
+  - Features blazing golden-white 3D beacon vortex rings, amplified sand-wake trails, wind-whoosh Web Audio swell, and opportunistic AI Surge timing on Tactical/Ruthless difficulties.
+- **Zero-Scrollbar 1280×720 Title Modal (`style.css`):** Switched `.arena-grid` to a clean `3×2` grid with refined spacing so all 6 arenas, SP record, difficulty, timer, and Launch button fit cleanly at `1280×720` with zero scrollbar.
+- **3D Visual Clarity, Atmosphere & Performance (`renderer.js`):**
+  - Eliminated additive white spark blowout by switching sparks to crisp alpha-blended plasma-amber & faction embers.
+  - Enabled **GPU backface culling (`gl.CULL_FACE`)** on 3D sand crystals and softened grain profile + wrap-diffuse shading for lush, cohesive sunlit dunes and higher FPS.
+  - Added **84 GPU-animated drifting 3D desert wind dust motes** and a **cinematic slow-mo victory celebration camera orbit**.
+
 ## Round 2 Changelog (The Escalation)
 - **True Monolith & Wall-Pinning Encirclement (`src/lib.rs`):** Barrier collision normals now contribute 3 blocked escape octants when enemy grains are pressed against 3D monoliths or arena parapets, triggering **Monolith Anvil Crush** (~6.5× DPS) with dedicated wall-pin kill tracking and `⚡ MONOLITH ANVIL CRUSH! ×6 ⚡` HUD callouts.
 - **Outer-Ring Encirclement Balance:** Added local outnumbered dominance checks so equal head-on scrums stay tactical while true flanks, surrounds, and wall-pins melt trapped clusters decisively.

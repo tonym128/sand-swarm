@@ -40,11 +40,18 @@
     </div>
 
     <div class="hud-bottom">
-      <div class="controls-pill" id="hud-controls"></div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div class="controls-pill" id="hud-controls"></div>
+        <div class="surge-pill" id="surge-pill">
+          <span id="surge-label">SURGE</span>
+          <div class="surge-bar-wrap"><div class="surge-bar-fill" id="surge-bar-fill"></div></div>
+        </div>
+      </div>
       <div class="controls-pill">
-        <span><kbd>Right-Drag</kbd> / <kbd>Q</kbd><kbd>E</kbd> Orbit</span>
+        <span><kbd>Hold L-Click</kbd> Surge</span>
+        <span><kbd>R-Drag</kbd>/<kbd>Q</kbd><kbd>E</kbd> Orbit</span>
         <span><kbd>Scroll</kbd> Zoom</span>
-        <span><kbd>V</kbd> Camera</span>
+        <span><kbd>V</kbd> Cam</span>
         <span><kbd>R</kbd> Restart</span>
       </div>
     </div>
@@ -108,7 +115,7 @@
       <button class="primary-btn" id="btn-start">Launch 3D Match</button>
 
       <div class="tip-strip">
-        <strong>Direct Sand Physics:</strong> Grains pull straight toward your beacon with zero pathfinding — mound them against monoliths, sweep around flanks, and <strong>encircle</strong> enemy clusters for <strong>5×–7×</strong> faster crushes!
+        <strong>Direct Sand Physics + Sandstorm Surge:</strong> Zero pathfinding — grains pull straight to your beacon. Hold <strong>Left-Click</strong> to trigger <strong>Sandstorm Surge</strong> (watch your heat bar!), pin rivals into monoliths, and <strong>encircle</strong> for <strong>6×</strong> crushes!
       </div>
     </div>
   </div>

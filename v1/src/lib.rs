@@ -30,6 +30,9 @@ struct Game {
     teams: [u8; 4],
     human_mask: u32,
     focus_mask: u32,
+    surge_energy: [f32; 4],
+    surge_overheat: [f32; 4],
+    active_surge_mask: u32,
     cursors: [(f32, f32); 4],
     brains: [AiBrain; 4],
 
@@ -69,7 +72,10 @@ impl Game {
             teams: [0, 1, 2, 3],
             human_mask: 1,
             focus_mask: 0,
-            cursors: [(200.0, 300.0); 4],
+            surge_energy: [1.0; 4],
+            surge_overheat: [0.0; 4],
+            active_surge_mask: 0,
+            cursors: [(200.0, 315.0); 4],
             brains: [
                 AiBrain::new(0),
                 AiBrain::new(1),
@@ -99,6 +105,9 @@ impl Game {
         self.difficulty = (difficulty.min(2)) as u8;
         self.human_mask = human_mask;
         self.focus_mask = 0;
+        self.surge_energy = [1.0; 4];
+        self.surge_overheat = [0.0; 4];
+        self.active_surge_mask = 0;
         self.rng = if seed == 0 { 0xCAFE_BABE } else { seed };
         self.match_time = 0.0;
         self.winner = -1;
@@ -239,8 +248,8 @@ impl Game {
             self.centroids[p] = (summaries[p].cx, summaries[p].cy);
         }
 
-        // Update AI cursors (non-human slots) + AI tactical focus pinch during collapse phase
-        let mut eff_focus = self.focus_mask;
+        // Update AI cursors (non-human slots) + smart Surge energy bursts (drains & recharges!)
+        let mut requested_surge = self.focus_mask;
         for p in 0..self.player_count {
             let is_human = (self.human_mask & (1 << p)) != 0;
             if !is_human && summaries[p].count > 0 {
@@ -259,11 +268,30 @@ impl Game {
                     self.match_time,
                 );
                 self.cursors[p] = cur;
-                if self.brains[p].mode == 1 && self.difficulty >= 1 {
-                    eff_focus |= 1 << p;
+                if self.brains[p].mode == 1 && self.difficulty >= 1 && self.surge_energy[p] > 0.35 {
+                    requested_surge |= 1 << p;
                 }
             }
         }
+
+        // Risk-reward Tactical Surge resource system: 2.4s burst, 1.2s overheat lockout if emptied, ~3.8s full recharge
+        let mut eff_focus = 0u32;
+        for p in 0..self.player_count {
+            if self.surge_overheat[p] > 0.0 {
+                self.surge_overheat[p] = (self.surge_overheat[p] - dt).max(0.0);
+                self.surge_energy[p] = (self.surge_energy[p] + dt * 0.22).min(1.0);
+            } else if (requested_surge & (1 << p)) != 0 && self.surge_energy[p] > 0.02 {
+                eff_focus |= 1 << p;
+                self.surge_energy[p] -= dt * 0.42;
+                if self.surge_energy[p] <= 0.0 {
+                    self.surge_energy[p] = 0.0;
+                    self.surge_overheat[p] = 1.2;
+                }
+            } else {
+                self.surge_energy[p] = (self.surge_energy[p] + dt * 0.27).min(1.0);
+            }
+        }
+        self.active_surge_mask = eff_focus;
 
         let sub_dt = dt * 0.5;
         let m1 = step_physics_and_combat(
@@ -413,6 +441,14 @@ impl Game {
         s[37] = self.player_count as f32;
         s[38] = if self.is_team_mode { 1.0 } else { 0.0 };
         s[39] = self.mode as f32;
+        for i in 0..4 {
+            s[40 + i] = self.surge_energy[i];
+        }
+        s[44] = self.active_surge_mask as f32;
+        s[45] = ((self.surge_overheat[0] > 0.0) as u32
+            | (((self.surge_overheat[1] > 0.0) as u32) << 1)
+            | (((self.surge_overheat[2] > 0.0) as u32) << 2)
+            | (((self.surge_overheat[3] > 0.0) as u32) << 3)) as f32;
     }
 }
 

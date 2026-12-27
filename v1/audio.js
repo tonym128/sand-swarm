@@ -133,4 +133,8 @@ export class DuneAudio {
   playClick() {
     this.playTone(520, 0.055, 'sine', 0.07, 660);
   }
+
+  playSurge() {
+    this.playTone(190, 0.16, 'sine', 0.10, 420);
+  }
 }

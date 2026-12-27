@@ -76,6 +76,7 @@ ENTRY_COLORS = {
     "v1": (245, 176, 42),   # Solar Gold
     "v2": (76, 185, 255),   # Electric Cyan
     "v3": (244, 96, 130),   # Neon Coral
+    "v4": (196, 86, 255),   # Blood Violet Wildcard
 }
 
 BG_DARK = (11, 15, 24)

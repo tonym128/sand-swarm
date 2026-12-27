@@ -1,0 +1,286 @@
+{
+  "entry": "v3",
+  "round": "03",
+  "steps": [
+    {
+      "action": "navigate",
+      "label": "load-title",
+      "title": "SANDSTORM 3D — Sand Swarm Arena (v3)",
+      "wasmLoads": [
+        {
+          "method": "instantiate",
+          "bytes": 232853,
+          "ts": 304.10000002384186
+        }
+      ]
+    },
+    {
+      "action": "eval",
+      "label": "check-title-modal-noscroll",
+      "value": {
+        "scrollH": 546,
+        "clientH": 546,
+        "noScroll": true,
+        "winOverflow": false
+      }
+    },
+    {
+      "action": "screenshot",
+      "label": "title-screen",
+      "file": "/home/tonym/Projects/games/pc/swarm/media/round-03/captures/v3-title.png"
+    },
+    {
+      "action": "clickSelector",
+      "label": "open-mp-tab",
+      "ok": true
+    },
+    {
+      "action": "screenshot",
+      "label": "mp-setup",
+      "file": "/home/tonym/Projects/games/pc/swarm/media/round-03/captures/v3-mp-setup.png"
+    },
+    {
+      "action": "clickSelector",
+      "label": "start-mp-match",
+      "ok": true
+    },
+    {
+      "action": "maneuver",
+      "label": "mp-play"
+    },
+    {
+      "action": "screenshot",
+      "label": "mp-live",
+      "file": "/home/tonym/Projects/games/pc/swarm/media/round-03/captures/v3-mp-live.png"
+    },
+    {
+      "action": "clickSelector",
+      "label": "pause-mp",
+      "ok": true
+    },
+    {
+      "action": "clickSelector",
+      "label": "back-to-menu",
+      "ok": true
+    },
+    {
+      "action": "clickSelector",
+      "label": "select-sp-tab",
+      "ok": true
+    },
+    {
+      "action": "clickText",
+      "label": "test-3p",
+      "clicked": {
+        "x": 549.375,
+        "y": 253.828125,
+        "text": "3P Free-For-All"
+      }
+    },
+    {
+      "action": "clickText",
+      "label": "test-4p",
+      "clicked": {
+        "x": 730.625,
+        "y": 251.828125,
+        "text": "4P Free-For-All"
+      }
+    },
+    {
+      "action": "clickText",
+      "label": "test-2v2",
+      "clicked": {
+        "x": 911.875,
+        "y": 251.828125,
+        "text": "2v2 Team Battle"
+      }
+    },
+    {
+      "action": "clickText",
+      "label": "select-1v1",
+      "clicked": {
+        "x": 368.125,
+        "y": 251.828125,
+        "text": "1v1 Duel"
+      }
+    },
+    {
+      "action": "clickText",
+      "label": "select-obsidian-spire",
+      "clicked": {
+        "x": 881.6640625,
+        "y": 369.828125,
+        "text": "Obsidian Spire\nDiamond citadel & 4 monolith anvil walls"
+      }
+    },
+    {
+      "action": "clickSelector",
+      "label": "start-sp-1v1",
+      "ok": true
+    },
+    {
+      "action": "resetFps",
+      "label": "reset-fps-sp"
+    },
+    {
+      "action": "recordVideo",
+      "label": "record-sp-gameplay-with-surge",
+      "video": {
+        "path": "/home/tonym/Projects/games/pc/swarm/media/round-03/captures/v3-gameplay.mp4",
+        "capturedRawFrames": 113,
+        "outputFrames": 347,
+        "fps": 30,
+        "probe": {
+          "codec_name": "h264",
+          "width": 1280,
+          "height": 720,
+          "pix_fmt": "yuv420p",
+          "r_frame_rate": "30/1",
+          "duration": "11.566667",
+          "side_data_list": [
+            {}
+          ]
+        }
+      }
+    },
+    {
+      "action": "measureFps",
+      "label": "measure-sp-fps",
+      "fps": {
+        "samples": 158,
+        "avgFps": 9.8,
+        "p10Fps": 7.5,
+        "minFps": 3.3,
+        "recentSamples": [
+          12,
+          10.9,
+          10.6,
+          10.9,
+          8.8,
+          9.4,
+          10,
+          9.7,
+          9.7,
+          11.6
+        ],
+        "wasmLoads": [
+          {
+            "method": "instantiate",
+            "bytes": 232853,
+            "ts": 304.10000002384186
+          }
+        ]
+      }
+    },
+    {
+      "action": "screenshot",
+      "label": "sp-hud-after-combat",
+      "file": "/home/tonym/Projects/games/pc/swarm/media/round-03/captures/v3-hud-action.png"
+    },
+    {
+      "action": "pressKey",
+      "label": "cycle-cam-dramatic"
+    },
+    {
+      "action": "maneuver",
+      "label": "dramatic-cam-action"
+    },
+    {
+      "action": "screenshot",
+      "label": "cam-dramatic",
+      "file": "/home/tonym/Projects/games/pc/swarm/media/round-03/captures/v3-cam-dramatic.png"
+    },
+    {
+      "action": "eval",
+      "label": "check-hook-1v1",
+      "value": {
+        "version": "v3-r3",
+        "mode": "1v1",
+        "state": "playing",
+        "sandCounts": [
+          74,
+          262
+        ],
+        "fps": 22
+      }
+    },
+    {
+      "action": "eval",
+      "label": "quick-2v2",
+      "value": true
+    },
+    {
+      "action": "maneuver",
+      "label": "play-2v2"
+    },
+    {
+      "action": "screenshot",
+      "label": "2v2-battle",
+      "file": "/home/tonym/Projects/games/pc/swarm/media/round-03/captures/v3-2v2.png"
+    }
+  ],
+  "screenshots": [
+    "/home/tonym/Projects/games/pc/swarm/media/round-03/captures/v3-title.png",
+    "/home/tonym/Projects/games/pc/swarm/media/round-03/captures/v3-mp-setup.png",
+    "/home/tonym/Projects/games/pc/swarm/media/round-03/captures/v3-mp-live.png",
+    "/home/tonym/Projects/games/pc/swarm/media/round-03/captures/v3-combat.png",
+    "/home/tonym/Projects/games/pc/swarm/media/round-03/captures/v3-hud-action.png",
+    "/home/tonym/Projects/games/pc/swarm/media/round-03/captures/v3-cam-dramatic.png",
+    "/home/tonym/Projects/games/pc/swarm/media/round-03/captures/v3-2v2.png"
+  ],
+  "videos": [
+    {
+      "path": "/home/tonym/Projects/games/pc/swarm/media/round-03/captures/v3-gameplay.mp4",
+      "capturedRawFrames": 113,
+      "outputFrames": 347,
+      "fps": 30,
+      "probe": {
+        "codec_name": "h264",
+        "width": 1280,
+        "height": 720,
+        "pix_fmt": "yuv420p",
+        "r_frame_rate": "30/1",
+        "duration": "11.566667",
+        "side_data_list": [
+          {}
+        ]
+      }
+    }
+  ],
+  "fps": {
+    "samples": 158,
+    "avgFps": 9.8,
+    "p10Fps": 7.5,
+    "minFps": 3.3,
+    "recentSamples": [
+      12,
+      10.9,
+      10.6,
+      10.9,
+      8.8,
+      9.4,
+      10,
+      9.7,
+      9.7,
+      11.6
+    ],
+    "wasmLoads": [
+      {
+        "method": "instantiate",
+        "bytes": 232853,
+        "ts": 304.10000002384186
+      }
+    ]
+  },
+  "webglInfo": {
+    "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+  },
+  "telemetry": {
+    "consoleErrors": [],
+    "consoleWarnings": [],
+    "pageErrors": [],
+    "networkErrors": []
+  },
+  "ok": true
+}

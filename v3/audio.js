@@ -67,18 +67,19 @@ export class SandstormAudio {
     return this.muted;
   }
 
-  update(avgSpeed, clashKills, encircleKills, active) {
+  update(avgSpeed, clashKills, encircleKills, active, anySurge = false) {
     if (!this.ctx || !this.unlocked || this.muted || this.ctx.state !== 'running') {
       return;
     }
     const now = this.ctx.currentTime;
 
-    // Modulate desert sand flow whisper
+    // Modulate desert sand flow whisper (swells dynamically during Sandstorm Surge!)
     if (this.flowGain && this.flowFilter) {
-      const targetVol = active ? Math.min(0.06, avgSpeed * 0.0022) : 0.0;
-      const targetFreq = 420 + Math.min(1400, avgSpeed * 55);
-      this.flowGain.gain.setTargetAtTime(targetVol, now, 0.08);
-      this.flowFilter.frequency.setTargetAtTime(targetFreq, now, 0.08);
+      const surgeBoost = anySurge ? 0.035 : 0.0;
+      const targetVol = active ? Math.min(0.095, avgSpeed * 0.0022 + surgeBoost) : 0.0;
+      const targetFreq = 420 + Math.min(1400, avgSpeed * 55) + (anySurge ? 420 : 0);
+      this.flowGain.gain.setTargetAtTime(targetVol, now, 0.07);
+      this.flowFilter.frequency.setTargetAtTime(targetFreq, now, 0.07);
     }
 
     // Direct clash granular crunch

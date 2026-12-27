@@ -189,14 +189,14 @@ function pushCylinder(out, cx, cz, r, h, segs, topCol, sideCol) {
   }
 }
 
-// Fast 4-triangle faceted 3D sand crystal gem (50% fewer verts than octahedron -> big FPS win!)
+// Sleek low-profile 4-triangle 3D dune crystal (CCW outward normals for backface culling + cohesive dunes!)
 function buildSandGemMesh() {
-  const top = [0, 1.05, 0];
+  const top = [0, 0.74, 0];
   const p = [
-    [0.95, -0.1, 0],
-    [0, -0.1, 0.95],
-    [-0.95, -0.1, 0],
-    [0, -0.1, -0.95],
+    [1.06, -0.08, 0],
+    [0, -0.08, 1.06],
+    [-1.06, -0.08, 0],
+    [0, -0.08, -1.06],
   ];
   const data = [];
   const pushTri = (a, b, c) => {
@@ -478,11 +478,12 @@ out vec4 fragColor;
 void main() {
   vec3 N = normalize(vNorm);
   vec3 L = normalize(vec3(0.55, 0.85, 0.40));
-  float diff = max(dot(N, L), 0.0);
-  float lit = 0.46 + diff * 0.72;
+  // Soft wrap diffuse keeps cohesive sunlit dunes without harsh triangular facets
+  float diff = clamp((dot(N, L) + 0.35) / 1.35, 0.0, 1.0);
+  float lit = 0.48 + diff * 0.66;
   vec3 col = vCol * lit;
-  float glint = pow(max(dot(N, normalize(vec3(0.32, 0.90, 0.28))), 0.0), 12.0) * (0.16 + vHeight * 0.04);
-  col += vec3(glint) + vec3(0.48, 0.14, 0.05) * vEnc;
+  float glint = pow(max(dot(N, normalize(vec3(0.32, 0.90, 0.28))), 0.0), 14.0) * (0.14 + vHeight * 0.032);
+  col += vec3(glint) + vec3(0.45, 0.14, 0.05) * vEnc;
   fragColor = vec4(col, 1.0);
 }`;
 
@@ -500,10 +501,12 @@ void main() {
   int owner = clamp(int(aInst1.x + 0.5), 0, 3);
   float life = aInst1.y;
   float isEnc = aInst1.z;
-  float sc = aInst0.w * (0.35 + 0.85 * life);
-  vec3 pos = aInst0.xyz + aVert * vec3(sc, sc * (1.1 + isEnc * 0.9), sc);
-  vec3 c = mix(uPalette[owner], vec3(1.0, 0.96, 0.78), 0.45 + 0.42 * isEnc);
-  vCol = vec4(c, life);
+  float sc = aInst0.w * (0.30 + 0.72 * life);
+  vec3 pos = aInst0.xyz + aVert * vec3(sc, sc * (1.0 + isEnc * 0.75), sc);
+  // Rich plasma-amber & faction ember tint (zero flat-white blowout!)
+  vec3 ember = mix(vec3(1.0, 0.52, 0.14), vec3(1.0, 0.88, 0.45), life);
+  vec3 c = mix(uPalette[owner], ember, 0.35 + 0.45 * isEnc);
+  vCol = vec4(c, life * 0.90);
   gl_Position = uVP * vec4(pos, 1.0);
 }`;
 
@@ -513,6 +516,34 @@ in vec4 vCol;
 out vec4 fragColor;
 void main() {
   fragColor = vCol;
+}`;
+
+// GPU-animated drifting 3D desert wind dust motes
+const MOTE_VS = `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 aSeed; // x0, y0, z0
+uniform mat4 uVP;
+uniform float uTime;
+out float vAlpha;
+
+void main() {
+  float x = mod(aSeed.x + uTime * 3.8 + 58.0, 116.0) - 58.0;
+  float y = aSeed.y + sin(uTime * 1.4 + aSeed.z * 0.3) * 1.4;
+  float z = mod(aSeed.z + uTime * 1.1 + 40.0, 80.0) - 40.0;
+  vAlpha = 0.22 + 0.18 * sin(uTime * 2.2 + aSeed.x);
+  gl_Position = uVP * vec4(x, y, z, 1.0);
+  gl_PointSize = 2.6 + fract(aSeed.x * 0.17) * 2.2;
+}`;
+
+const MOTE_FS = `#version 300 es
+precision highp float;
+in float vAlpha;
+out vec4 fragColor;
+void main() {
+  vec2 d = gl_PointCoord - 0.5;
+  float r2 = dot(d, d);
+  if (r2 > 0.25) discard;
+  fragColor = vec4(1.0, 0.86, 0.58, vAlpha * (1.0 - r2 * 4.0));
 }`;
 
 const RING_VS = `#version 300 es
@@ -621,6 +652,7 @@ export class SandstormRenderer {
     this.sparkProg = createProgram(gl, SPARK_VS, SPARK_FS);
     this.ringProg = createProgram(gl, RING_VS, RING_FS);
     this.beaconProg = createProgram(gl, BEACON_VS, BEACON_FS);
+    this.moteProg = createProgram(gl, MOTE_VS, MOTE_FS);
 
     const flatPal = new Float32Array(FACTION_COLORS.flat());
     for (const prog of [this.sandProg, this.sparkProg, this.ringProg, this.trailProg]) {
@@ -773,6 +805,22 @@ export class SandstormRenderer {
     this.beaconBeamVao = gl.createVertexArray();
     gl.bindVertexArray(this.beaconBeamVao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.beamVbo);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12, 0);
+
+    // 84 atmospheric desert dust motes
+    this.moteCount = 84;
+    const motes = new Float32Array(this.moteCount * 3);
+    for (let i = 0; i < this.moteCount; i++) {
+      motes[i * 3 + 0] = (Math.random() - 0.5) * 112;
+      motes[i * 3 + 1] = 3.5 + Math.random() * 14.0;
+      motes[i * 3 + 2] = (Math.random() - 0.5) * 76;
+    }
+    this.moteVao = gl.createVertexArray();
+    this.moteVbo = gl.createBuffer();
+    gl.bindVertexArray(this.moteVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.moteVbo);
+    gl.bufferData(gl.ARRAY_BUFFER, motes, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12, 0);
 
@@ -1021,11 +1069,13 @@ export class SandstormRenderer {
 
       gl.disable(gl.BLEND);
       gl.depthMask(true);
+      gl.enable(gl.CULL_FACE);
       gl.useProgram(this.sandProg);
       gl.uniformMatrix4fv(gl.getUniformLocation(this.sandProg, 'uVP'), false, this.vp);
       gl.uniform1f(gl.getUniformLocation(this.sandProg, 'uTime'), this.time);
       gl.bindVertexArray(this.sandVao);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, this.gemVertCount, pCount);
+      gl.disable(gl.CULL_FACE);
     } else {
       gl.depthMask(true);
     }
@@ -1047,38 +1097,39 @@ export class SandstormRenderer {
 
     const pInfo = wasmData.playerInfo;
     for (let pi = 0; pi < 4; pi++) {
-      const b = pi * 16;
+      const b = pi * 20;
       if (pInfo[b] < 0.5 || pInfo[b + 10] < 0.5) continue;
       const cx = pInfo[b + 3];
       const cz = pInfo[b + 4];
       const isAI = pInfo[b + 2] > 0.5;
+      const surging = pInfo[b + 16] > 0.5;
       const col = FACTION_COLORS[pi];
-      const pulse = 1.0 + Math.sin(this.time * 5.0 + pi) * 0.10;
+      const pulse = 1.0 + Math.sin(this.time * (surging ? 14.0 : 5.0) + pi) * (surging ? 0.16 : 0.10);
 
-      // Ground ring + pull ripple
+      // Ground ring + pull ripple (amplified during Sandstorm Surge!)
       gl.uniform1f(uFadeTop, 0.0);
       gl.bindVertexArray(this.beaconRingVao);
       gl.uniform3f(uCenter, cx, 0.14, cz);
-      gl.uniform1f(uScale, (isAI ? 2.6 : 3.3) * pulse);
-      gl.uniform1f(uRot, this.time * 1.6);
+      gl.uniform1f(uScale, (isAI ? 2.6 : 3.3) * pulse * (surging ? 1.28 : 1.0));
+      gl.uniform1f(uRot, this.time * (surging ? 4.8 : 1.6));
       gl.uniform1f(uHeightScale, 1.0);
-      gl.uniform4f(uColor, col[0], col[1], col[2], isAI ? 0.55 : 0.92);
+      gl.uniform4f(uColor, surging ? 1.0 : col[0], surging ? 0.92 : col[1], surging ? 0.55 : col[2], isAI ? 0.55 : 0.95);
       gl.drawArrays(gl.TRIANGLES, 0, this.ringVertCount);
 
-      const rippleR = 0.8 + ((this.time * 2.2 + pi * 0.5) % 1.0) * 3.8;
-      const rippleA = (1.0 - (rippleR - 0.8) / 3.8) * (isAI ? 0.28 : 0.55);
+      const rippleR = 0.8 + ((this.time * (surging ? 4.0 : 2.2) + pi * 0.5) % 1.0) * (surging ? 5.2 : 3.8);
+      const rippleA = (1.0 - (rippleR - 0.8) / (surging ? 5.2 : 3.8)) * (surging ? 0.72 : (isAI ? 0.28 : 0.55));
       gl.uniform1f(uScale, rippleR);
       gl.uniform4f(uColor, col[0], col[1], col[2], rippleA);
       gl.drawArrays(gl.TRIANGLES, 0, this.ringVertCount);
 
-      // Tall translucent vertical beacon spire (visible above tall monoliths!)
+      // Tall translucent vertical beacon spire
       gl.bindVertexArray(this.beaconBeamVao);
       gl.uniform1f(uFadeTop, 1.0);
       gl.uniform3f(uCenter, cx, 0.15, cz);
-      gl.uniform1f(uScale, isAI ? 0.85 : 1.35);
-      gl.uniform1f(uRot, this.time * 1.2 + pi);
-      gl.uniform1f(uHeightScale, isAI ? 9.5 : 14.5);
-      gl.uniform4f(uColor, col[0], col[1], col[2], isAI ? 0.22 : 0.42);
+      gl.uniform1f(uScale, (isAI ? 0.85 : 1.35) * (surging ? 1.45 : 1.0));
+      gl.uniform1f(uRot, this.time * (surging ? 3.5 : 1.2) + pi);
+      gl.uniform1f(uHeightScale, (isAI ? 9.5 : 14.5) * (surging ? 1.32 : 1.0));
+      gl.uniform4f(uColor, surging ? 1.0 : col[0], surging ? 0.90 : col[1], surging ? 0.55 : col[2], surging ? 0.55 : (isAI ? 0.22 : 0.40));
       gl.drawArrays(gl.TRIANGLES, 0, this.beamVertCount);
 
       // Hovering 3D beacon crystal pin
@@ -1086,13 +1137,13 @@ export class SandstormRenderer {
       gl.uniform1f(uFadeTop, 0.0);
       const bob = Math.sin(this.time * 4.2 + pi) * 0.45;
       gl.uniform3f(uCenter, cx, (isAI ? 3.5 : 4.2) + bob, cz);
-      gl.uniform1f(uScale, isAI ? 0.8 : 1.1);
-      gl.uniform1f(uRot, this.time * 2.5);
+      gl.uniform1f(uScale, (isAI ? 0.8 : 1.1) * (surging ? 1.25 : 1.0));
+      gl.uniform1f(uRot, this.time * (surging ? 6.0 : 2.5));
       gl.uniform1f(uHeightScale, isAI ? 1.5 : 2.1);
       gl.uniform4f(uColor, col[0], col[1], col[2], isAI ? 0.65 : 0.95);
       gl.drawArrays(gl.TRIANGLES, 0, this.gemVertCount);
 
-      // X-Ray silhouette ring for Human cursors so they NEVER vanish behind tall monoliths!
+      // X-Ray silhouette ring for Human cursors
       if (!isAI) {
         gl.disable(gl.DEPTH_TEST);
         gl.bindVertexArray(this.beaconRingVao);
@@ -1134,9 +1185,10 @@ export class SandstormRenderer {
       gl.drawArraysInstanced(gl.TRIANGLES, 0, this.ringVertCount, rCount);
     }
 
-    // 3D Sparks
+    // 3D Sparks (standard alpha blend -> crisp plasma embers, ZERO white blowout!)
     const sCount = wasmData.sparkCount;
     if (sCount > 0) {
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.sparkInstVbo);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, wasmData.sparks.subarray(0, sCount * 8));
       gl.useProgram(this.sparkProg);
@@ -1144,6 +1196,14 @@ export class SandstormRenderer {
       gl.bindVertexArray(this.sparkVao);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, this.gemVertCount, sCount);
     }
+
+    // Atmospheric drifting 3D desert dust motes
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    gl.useProgram(this.moteProg);
+    gl.uniformMatrix4fv(gl.getUniformLocation(this.moteProg, 'uVP'), false, this.vp);
+    gl.uniform1f(gl.getUniformLocation(this.moteProg, 'uTime'), this.time);
+    gl.bindVertexArray(this.moteVao);
+    gl.drawArrays(gl.POINTS, 0, this.moteCount);
 
     gl.depthMask(true);
     gl.disable(gl.BLEND);

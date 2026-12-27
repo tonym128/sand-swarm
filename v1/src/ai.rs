@@ -195,10 +195,10 @@ pub fn compute_summaries(particles: &[Particle], count: usize) -> [PlayerSummary
     }
 
     let mut out = [
-        PlayerSummary { count: 0, cx: 480.0, cy: 300.0, spread: 0.0 },
-        PlayerSummary { count: 0, cx: 480.0, cy: 300.0, spread: 0.0 },
-        PlayerSummary { count: 0, cx: 480.0, cy: 300.0, spread: 0.0 },
-        PlayerSummary { count: 0, cx: 480.0, cy: 300.0, spread: 0.0 },
+        PlayerSummary { count: 0, cx: ARENA_W * 0.5, cy: ARENA_H * 0.5, spread: 0.0 },
+        PlayerSummary { count: 0, cx: ARENA_W * 0.5, cy: ARENA_H * 0.5, spread: 0.0 },
+        PlayerSummary { count: 0, cx: ARENA_W * 0.5, cy: ARENA_H * 0.5, spread: 0.0 },
+        PlayerSummary { count: 0, cx: ARENA_W * 0.5, cy: ARENA_H * 0.5, spread: 0.0 },
     ];
     for o in 0..4 {
         if cnt[o] > 0 {

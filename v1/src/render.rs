@@ -1,8 +1,8 @@
 use crate::maps::Obstacle;
 use crate::physics::{Particle, Spark, SpatialGrid, GRID_H, GRID_W, INV_CELL, MAX_SPARKS};
 
-pub const FB_W: usize = 960;
-pub const FB_H: usize = 600;
+pub const FB_W: usize = 1120;
+pub const FB_H: usize = 630;
 pub const FB_LEN: usize = FB_W * FB_H;
 
 /// Ultra-fast WASM RGBA32 2.5D desert framebuffer renderer.
@@ -49,8 +49,8 @@ impl Renderer {
                 let r2 = vx * vx + vy * vy;
                 let vig = (1.0 - r2 * 0.28).clamp(0.58, 1.0);
 
-                let cdx = fx - 480.0;
-                let cdy = fy - 300.0;
+                let cdx = fx - (FB_W as f32 * 0.5);
+                let cdy = fy - (FB_H as f32 * 0.5);
                 let cdist = (cdx * cdx + cdy * cdy).sqrt();
                 let ring_glow = if (cdist - 140.0).abs() < 1.3 || (cdist - 250.0).abs() < 1.1 {
                     7.5

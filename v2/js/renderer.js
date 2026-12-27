@@ -101,10 +101,15 @@ void main() {
   float gLine = 1.0 - min(min(grid.x, grid.y), 1.0);
   col += vec3(0.045, 0.095, 0.17) * gLine * 0.38;
 
-  // Center tactical emblem rings
-  float dc = length(wp - u_worldSize * 0.5);
-  float ring = smoothstep(2.4, 0.0, abs(dc - 145.0)) + smoothstep(2.0, 0.0, abs(dc - 265.0)) * 0.5;
+  // Center tactical emblem rings (centered in safe zone y=386)
+  float dc = length(wp - vec2(u_worldSize.x * 0.5, 386.0));
+  float ring = smoothstep(2.4, 0.0, abs(dc - 140.0)) + smoothstep(2.0, 0.0, abs(dc - 255.0)) * 0.5;
   col += vec3(0.08, 0.18, 0.30) * ring * 0.48;
+
+  // Sleek recessed top HUD rail above y=64 so playable arena boundary is crisp and unobstructed
+  if (wp.y < 60.0) {
+    col *= 0.48;
+  }
 
   // Analytical 2.5D directional sun shadows cast by obstacles
   vec2 sunDir = normalize(vec2(-0.62, -0.78));
@@ -256,12 +261,13 @@ void main() {
     col += texture(u_trailTex, clamp(uv, 0.0, 1.0)).rgb * 0.64;
   }
 
-  // Dynamic arena inner border pulse
+  // Dynamic arena inner border pulse framed cleanly at safe-zone y=60..712
   vec2 wp = vec2(uv.x * u_worldSize.x, (1.0 - uv.y) * u_worldSize.y);
-  float edgeDist = min(min(wp.x, u_worldSize.x - wp.x), min(wp.y, u_worldSize.y - wp.y));
-  float borderGlow = smoothstep(18.0, 0.0, edgeDist);
+  float topEdge = abs(wp.y - 60.0);
+  float sideEdge = min(min(wp.x, u_worldSize.x - wp.x), u_worldSize.y - wp.y);
+  float borderGlow = smoothstep(14.0, 0.0, min(sideEdge, topEdge));
   vec3 borderCol = mix(vec3(0.14, 0.48, 0.78), vec3(1.0, 0.36, 0.52), u_encIntensity * 0.65);
-  col += borderCol * borderGlow * (0.42 + u_encIntensity * 0.25);
+  col += borderCol * borderGlow * (0.40 + u_encIntensity * 0.25);
 
   fragColor = vec4(col, 1.0);
 }`;
@@ -503,6 +509,8 @@ uniform vec3 u_color;
 uniform float u_time;
 uniform float u_intensity;
 uniform float u_kind; // 0 = cursor beacon, 1 = encirclement crush ring, 2 = expanding prism shockwave
+uniform float u_surgeEnergy;
+uniform float u_surgeState; // 0 = ready, 1 = active surge, -1 = overheated
 
 void main() {
   float r = length(v_local);
@@ -510,17 +518,27 @@ void main() {
   float ang = atan(v_local.y, v_local.x);
 
   if (u_kind < 0.5) {
-    // Cursor Prism Vortex Beacon
-    float core = smoothstep(0.24, 0.06, r);
-    float diamond = smoothstep(0.28, 0.16, abs(v_local.x) + abs(v_local.y));
-    float ring = smoothstep(0.08, 0.0, abs(r - 0.72));
-    float dash = smoothstep(0.0, 0.25, sin(ang * 4.0 + u_time * 3.8));
-    float waveR = fract(1.0 - u_time * 0.95);
-    float ripple = smoothstep(0.07, 0.0, abs(r - waveR)) * (1.0 - waveR) * 0.55;
+    // Cursor Prism Vortex Beacon + Radial Prism Surge Energy Arc!
+    bool surging = (u_surgeState > 0.5);
+    bool overheated = (u_surgeState < -0.5);
+    float core = smoothstep(0.24, 0.05, r);
+    float diamond = smoothstep(surging ? 0.34 : 0.26, 0.14, abs(v_local.x) + abs(v_local.y));
+    float ring = smoothstep(0.08, 0.0, abs(r - 0.68));
+    float dash = smoothstep(0.0, 0.25, sin(ang * 4.0 + u_time * (surging ? 9.0 : 3.8)));
+    float waveR = fract(1.0 - u_time * (surging ? 2.4 : 0.95));
+    float ripple = smoothstep(0.08, 0.0, abs(r - waveR)) * (1.0 - waveR) * (surging ? 0.95 : 0.50);
+
+    // Outer radial Surge energy arc (angle normalized 0..1 clockwise from top)
+    float normAng = fract((ang + 1.5707963) / 6.2831853);
+    float arcBand = smoothstep(0.06, 0.0, abs(r - 0.88));
+    float arcFill = step(normAng, u_surgeEnergy);
+    vec3 arcCol = overheated ? vec3(1.0, 0.45, 0.15) : (surging ? vec3(1.0, 0.98, 0.88) : u_color);
 
     float a = diamond * 0.95 + core * 0.5 + ring * (0.45 + 0.55 * dash) + ripple;
-    vec3 col = mix(u_color, vec3(1.0), diamond * 0.65);
-    fragColor = vec4(col * a * u_intensity, a * u_intensity);
+    vec3 col = mix(u_color, vec3(1.0), diamond * (surging ? 0.9 : 0.62));
+    vec3 finalCol = col * a + arcCol * arcBand * (0.18 + 0.72 * arcFill);
+    float finalA = (a + arcBand * (0.2 + 0.6 * arcFill)) * u_intensity;
+    fragColor = vec4(finalCol * u_intensity, finalA);
   } else if (u_kind < 1.5) {
     // Encirclement Overload Crush Ring with inward squeeze chevrons
     float pulse = 0.86 + 0.14 * sin(u_time * 12.0);
@@ -745,6 +763,8 @@ export class PrismRenderer {
       time: gl.getUniformLocation(this.ringProg, 'u_time'),
       intensity: gl.getUniformLocation(this.ringProg, 'u_intensity'),
       kind: gl.getUniformLocation(this.ringProg, 'u_kind'),
+      surgeEnergy: gl.getUniformLocation(this.ringProg, 'u_surgeEnergy'),
+      surgeState: gl.getUniformLocation(this.ringProg, 'u_surgeState'),
     };
     this.locTether = {
       worldSize: gl.getUniformLocation(this.tetherProg, 'u_worldSize'),
@@ -1002,18 +1022,19 @@ export class PrismRenderer {
     gl.bindVertexArray(this.ringVAO);
 
     for (let p = 0; p < 4; p++) {
-      const b = playerPtr + p * 12;
+      const b = playerPtr + p * 14;
       if (heap[b + 8] <= 0.5 || heap[b + 2] <= 0) continue;
       const cx = heap[b + 0], cy = heap[b + 1];
       const sx = heap[b + 10], sy = heap[b + 11];
       const dist = Math.hypot(cx - sx, cy - sy);
       if (dist < 38) continue;
       const isAI = heap[b + 7] > 0.5;
+      const surging = heap[b + 13] > 0.5;
       const rgb = FACTION_COLORS[p].rgb;
       gl.uniform2f(this.locTether.start, sx, sy);
       gl.uniform2f(this.locTether.end, cx, cy);
-      gl.uniform3f(this.locTether.color, rgb[0], rgb[1], rgb[2]);
-      gl.uniform1f(this.locTether.alpha, isAI ? 0.16 : 0.30);
+      gl.uniform3f(this.locTether.color, surging ? 1.0 : rgb[0], surging ? 0.96 : rgb[1], surging ? 0.85 : rgb[2]);
+      gl.uniform1f(this.locTether.alpha, surging ? 0.55 : (isAI ? 0.16 : 0.30));
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
 
@@ -1100,7 +1121,7 @@ export class PrismRenderer {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, sparkCount);
     }
 
-    // Cursor Prism Vortex Beacons
+    // Cursor Prism Vortex Beacons (with Radial Prism Surge Gauge!)
     gl.useProgram(this.ringProg);
     gl.uniform2f(this.locRing.worldSize, WORLD_W, WORLD_H);
     gl.uniform2f(this.locRing.shake, shakeX, shakeY);
@@ -1109,14 +1130,19 @@ export class PrismRenderer {
     gl.uniform1f(this.locRing.kind, 0.0);
     gl.bindVertexArray(this.ringVAO);
     for (let p = 0; p < 4; p++) {
-      const b = playerPtr + p * 12;
+      const b = playerPtr + p * 14;
       if (heap[b + 8] <= 0.5 || heap[b + 2] <= 0) continue;
       const isAI = heap[b + 7] > 0.5;
+      const surgeE = heap[b + 12];
+      const surgeSt = heap[b + 13];
+      const surging = surgeSt > 0.5;
       const rgb = FACTION_COLORS[p].rgb;
       gl.uniform2f(this.locRing.center, heap[b + 0], heap[b + 1]);
-      gl.uniform1f(this.locRing.radius, isAI ? 24.0 : 32.0);
+      gl.uniform1f(this.locRing.radius, (isAI ? 24.0 : 34.0) * (surging ? 1.24 : 1.0));
       gl.uniform3f(this.locRing.color, rgb[0], rgb[1], rgb[2]);
-      gl.uniform1f(this.locRing.intensity, isAI ? 0.68 : 1.0);
+      gl.uniform1f(this.locRing.intensity, surging ? 1.25 : (isAI ? 0.68 : 1.0));
+      gl.uniform1f(this.locRing.surgeEnergy, surgeE);
+      gl.uniform1f(this.locRing.surgeState, surgeSt);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
 

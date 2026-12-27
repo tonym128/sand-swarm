@@ -55,16 +55,17 @@ export class PrismAudio {
     }
   }
 
-  update(encirclementIntensity, recentKills, recentEncKills) {
+  update(encirclementIntensity, recentKills, recentEncKills, anySurgeActive = false) {
     if (!this.ctx || this.muted || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
 
-    // Modulate encirclement prism overload hum
+    // Modulate encirclement / prism surge harmonic hum
     if (this.encGain && this.encOsc && this.encFilter) {
-      const targetGain = encirclementIntensity > 0.12 ? Math.min(0.24, encirclementIntensity * 0.28) : 0.0;
+      const surgeBoost = anySurgeActive ? 0.09 : 0.0;
+      const targetGain = (encirclementIntensity > 0.12 ? Math.min(0.24, encirclementIntensity * 0.28) : 0.0) + surgeBoost;
       this.encGain.gain.setTargetAtTime(targetGain, now, 0.08);
-      this.encOsc.frequency.setTargetAtTime(110 + encirclementIntensity * 145, now, 0.08);
-      this.encFilter.frequency.setTargetAtTime(360 + encirclementIntensity * 1200, now, 0.08);
+      this.encOsc.frequency.setTargetAtTime(110 + encirclementIntensity * 145 + (anySurgeActive ? 65 : 0), now, 0.08);
+      this.encFilter.frequency.setTargetAtTime(360 + encirclementIntensity * 1200 + (anySurgeActive ? 450 : 0), now, 0.08);
     }
 
     // Crisp crystalline pops on grain eliminations (rate-limited for pleasant density)

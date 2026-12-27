@@ -1,7 +1,7 @@
-// PRISM SANDS — WebGL2 2.5D Lit & Shaded Renderer
+// PRISM SANDS — WebGL2 2.5D Lit & Shaded Renderer (Round 2: Pre-Baked Static FBO Pipeline)
 
 export const WORLD_W = 1280;
-export const WORLD_H = 800;
+export const WORLD_H = 720;
 
 export const FACTION_COLORS = [
   { name: 'Cyan',    hex: '#29e3ff', rgb: [0.16, 0.89, 1.00] },
@@ -43,9 +43,6 @@ function createProgram(gl, vsSrc, fsSrc) {
   return p;
 }
 
-// ---------------------------------------------------------------------------
-// 1. Floor + Analytical 2.5D Obstacle Shadows Shader
-// ---------------------------------------------------------------------------
 const FULLSCREEN_VS = `#version 300 es
 precision highp float;
 out vec2 v_uv;
@@ -55,18 +52,18 @@ void main() {
   gl_Position = vec4(pos, 0.0, 1.0);
 }`;
 
-const FLOOR_FS = `#version 300 es
+// ---------------------------------------------------------------------------
+// 1. STATIC BAKE SHADER: Lit Floor + Analytical 2.5D Obstacle Shadows (RUNS ONCE PER ARENA!)
+// ---------------------------------------------------------------------------
+const FLOOR_BAKE_FS = `#version 300 es
 precision highp float;
 in vec2 v_uv;
 out vec4 fragColor;
 
 uniform vec2 u_worldSize;
-uniform float u_time;
 uniform int u_obsCount;
-uniform vec4 u_obsA[${MAX_OBSTACLES}]; // type, x, y, hx
-uniform vec4 u_obsB[${MAX_OBSTACLES}]; // hy, angle, height, bevel
-uniform sampler2D u_trailTex;
-uniform float u_encIntensity;
+uniform vec4 u_obsA[${MAX_OBSTACLES}];
+uniform vec4 u_obsB[${MAX_OBSTACLES}];
 
 float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -86,31 +83,30 @@ float sdObs(vec2 p, vec4 a, vec4 b) {
 }
 
 void main() {
-  // World coordinate (y=0 top, y=800 bottom)
   vec2 wp = vec2(v_uv.x * u_worldSize.x, (1.0 - v_uv.y) * u_worldSize.y);
 
-  // Base volcanic obsidian sand floor with subtle radial vignette & light gradient
+  // Rich volcanic obsidian sand floor with directional sunlight & vignette
   vec2 centerNorm = (wp / u_worldSize) - 0.5;
-  float vig = 1.0 - dot(centerNorm, centerNorm) * 0.65;
+  float vig = 1.0 - dot(centerNorm, centerNorm) * 0.62;
   float sunGrad = 1.0 - (wp.x / u_worldSize.x * 0.18 + wp.y / u_worldSize.y * 0.22);
-  vec3 col = vec3(0.055, 0.075, 0.125) * (0.82 + 0.36 * sunGrad) * vig;
+  vec3 col = vec3(0.058, 0.080, 0.132) * (0.84 + 0.36 * sunGrad) * vig;
 
-  // Fine sand ripple & grain texture
-  float ripple = sin(wp.x * 0.032 + wp.y * 0.022 + sin(wp.y * 0.015) * 1.4) * 0.5 + 0.5;
+  // Fine sand dune ripples & crystalline micro-sparkle
+  float ripple = sin(wp.x * 0.032 + wp.y * 0.024 + sin(wp.y * 0.016) * 1.4) * 0.5 + 0.5;
   float micro = hash21(floor(wp * 0.5));
-  col += vec3(0.012, 0.016, 0.024) * ripple + vec3(0.008) * (micro - 0.5);
+  col += vec3(0.014, 0.018, 0.028) * ripple + vec3(0.009) * (micro - 0.5);
 
   // Subtle prism tactical grid
   vec2 grid = abs(fract(wp / 80.0 - 0.5) - 0.5) / fwidth(wp / 80.0);
   float gLine = 1.0 - min(min(grid.x, grid.y), 1.0);
-  col += vec3(0.04, 0.09, 0.16) * gLine * 0.38;
+  col += vec3(0.045, 0.095, 0.17) * gLine * 0.38;
 
-  // Center tactical emblem ring
+  // Center tactical emblem rings
   float dc = length(wp - u_worldSize * 0.5);
-  float ring = smoothstep(2.5, 0.0, abs(dc - 160.0)) + smoothstep(2.0, 0.0, abs(dc - 290.0)) * 0.5;
-  col += vec3(0.07, 0.16, 0.26) * ring * 0.45;
+  float ring = smoothstep(2.4, 0.0, abs(dc - 145.0)) + smoothstep(2.0, 0.0, abs(dc - 265.0)) * 0.5;
+  col += vec3(0.08, 0.18, 0.30) * ring * 0.48;
 
-  // Analytical 2.5D directional sun shadows cast by obstacles (sun from upper-left)
+  // Analytical 2.5D directional sun shadows cast by obstacles
   vec2 sunDir = normalize(vec2(-0.62, -0.78));
   float shadow = 1.0;
   float rimGlow = 0.0;
@@ -120,224 +116,39 @@ void main() {
     vec4 a = u_obsA[i];
     vec4 b = u_obsB[i];
     float h = b.z;
-    // Sample shifted along opposite sun direction for projected shadow footprint
     vec2 shadowPos = wp + sunDir * (h * 0.92);
     float dShad = sdObs(shadowPos, a, b);
     float s1 = smoothstep(-6.0, 14.0, dShad);
-    // Mid-height sample for solid connected shadow volume
     vec2 midPos = wp + sunDir * (h * 0.45);
     float dMid = sdObs(midPos, a, b);
     float s2 = smoothstep(-4.0, 10.0, dMid);
-    shadow = min(shadow, mix(0.32, 1.0, min(s1, s2)));
+    shadow = min(shadow, mix(0.30, 1.0, min(s1, s2)));
 
-    // Subtle ambient occlusion + prism floor bounce right around obstacle base
     float dBase = sdObs(wp, a, b);
-    if (dBase > 0.0 && dBase < 24.0) {
+    if (dBase > 0.0 && dBase < 26.0) {
       float ao = smoothstep(0.0, 14.0, dBase);
-      shadow *= mix(0.65, 1.0, ao);
-      rimGlow += exp(-dBase * 0.12) * 0.14;
+      shadow *= mix(0.62, 1.0, ao);
+      rimGlow += exp(-dBase * 0.11) * 0.18;
     }
   }
 
   col *= shadow;
-  col += vec3(0.10, 0.26, 0.42) * rimGlow;
-
-  // Composite lush persistent sand trails
-  vec4 trail = texture(u_trailTex, v_uv);
-  col += trail.rgb * 0.62;
-
-  // Arena inner border frame glow
-  float edgeDist = min(min(wp.x, u_worldSize.x - wp.x), min(wp.y, u_worldSize.y - wp.y));
-  float borderGlow = smoothstep(18.0, 0.0, edgeDist);
-  vec3 borderCol = mix(vec3(0.14, 0.45, 0.72), vec3(1.0, 0.35, 0.55), u_encIntensity * 0.5);
-  col += borderCol * borderGlow * 0.42;
-
+  col += vec3(0.11, 0.28, 0.46) * rimGlow;
   fragColor = vec4(col, 1.0);
 }`;
 
 // ---------------------------------------------------------------------------
-// 2. Trail Fade & Stamp Shaders
+// 2. STATIC BAKE SHADER: 2.5D Extruded Prism Monoliths (RUNS ONCE PER ARENA!)
 // ---------------------------------------------------------------------------
-const TRAIL_FADE_FS = `#version 300 es
-precision highp float;
-in vec2 v_uv;
-out vec4 fragColor;
-uniform sampler2D u_prevTex;
-void main() {
-  vec4 c = texture(u_prevTex, v_uv);
-  fragColor = vec4(c.rgb * 0.895 - 0.002, 1.0);
-}`;
-
-const TRAIL_STAMP_VS = `#version 300 es
-precision highp float;
-layout(location = 0) in vec2 a_quad;
-layout(location = 1) in vec4 a_posVel;   // x, y, vx, vy
-layout(location = 2) in vec4 a_state;    // z, heat, hpNorm, ownerSeed
-
-uniform vec2 u_worldSize;
-out vec2 v_local;
-out vec3 v_color;
-out float v_alpha;
-
-vec3 getFactionColor(int idx) {
-  if (idx == 0) return vec3(0.16, 0.89, 1.00);
-  if (idx == 1) return vec3(1.00, 0.26, 0.40);
-  if (idx == 2) return vec3(1.00, 0.77, 0.24);
-  return vec3(0.78, 0.49, 1.00);
-}
-
-void main() {
-  float speed = length(a_posVel.zw);
-  float r = 6.5 + min(speed * 0.02, 4.5);
-  vec2 wp = a_posVel.xy + a_quad * r;
-  vec2 ndc = vec2((wp.x / u_worldSize.x) * 2.0 - 1.0, 1.0 - (wp.y / u_worldSize.y) * 2.0);
-  gl_Position = vec4(ndc, 0.0, 1.0);
-  v_local = a_quad;
-
-  int owner = int(floor(a_state.w));
-  vec3 baseCol = getFactionColor(owner);
-  v_color = mix(baseCol, vec3(1.0, 0.85, 0.95), a_state.y * 0.75);
-  v_alpha = clamp(0.06 + speed * 0.00055 + a_state.y * 0.14, 0.0, 0.28);
-}`;
-
-const TRAIL_STAMP_FS = `#version 300 es
-precision highp float;
-in vec2 v_local;
-in vec3 v_color;
-in float v_alpha;
-out vec4 fragColor;
-void main() {
-  float d = dot(v_local, v_local);
-  if (d > 1.0) discard;
-  float falloff = (1.0 - d) * (1.0 - d);
-  fragColor = vec4(v_color * v_alpha * falloff, 1.0);
-}`;
-
-// ---------------------------------------------------------------------------
-// 3. 2.5D Lit & Shaded Instanced Sand Grains Shader
-// ---------------------------------------------------------------------------
-const GRAIN_VS = `#version 300 es
-precision highp float;
-layout(location = 0) in vec2 a_quad;     // [-1, 1]
-layout(location = 1) in vec4 a_posVel;   // x, y, vx, vy
-layout(location = 2) in vec4 a_state;    // z, heat, hpNorm, ownerSeed
-
-uniform vec2 u_worldSize;
-uniform vec2 u_shake;
-uniform float u_pass; // 0.0 = ground shadow pass, 1.0 = lit 2.5D crystal bead pass
-
-out vec2 v_local;
-out vec3 v_color;
-out float v_z;
-out float v_heat;
-out float v_seed;
-out float v_pass;
-
-vec3 getFactionColor(int idx) {
-  if (idx == 0) return vec3(0.16, 0.89, 1.00);
-  if (idx == 1) return vec3(1.00, 0.26, 0.40);
-  if (idx == 2) return vec3(1.00, 0.77, 0.24);
-  return vec3(0.78, 0.49, 1.00);
-}
-
-void main() {
-  int owner = int(floor(a_state.w));
-  float seed = fract(a_state.w);
-  float z = a_state.x;
-  float heat = a_state.y;
-  float hp = a_state.z;
-
-  float baseR = (4.6 + seed * 1.45) * (0.72 + 0.28 * hp) * (1.0 + z * 0.16);
-  vec2 vel = a_posVel.zw;
-  float spd = length(vel);
-  vec2 dir = (spd > 10.0) ? (vel / spd) : vec2(1.0, 0.0);
-  vec2 perp = vec2(-dir.y, dir.x);
-  float stretch = 1.0 + min(spd * 0.0022, 0.45);
-
-  vec2 offset = (dir * (a_quad.x * stretch) + perp * a_quad.y) * baseR;
-
-  vec2 wp;
-  if (u_pass < 0.5) {
-    // Ground drop shadow shifted toward bottom-right
-    wp = a_posVel.xy + vec2(2.4, 3.2) * (0.55 + z * 1.35) + offset * 1.12;
-  } else {
-    // 2.5D elevated crystal bead shifted up-left by pile height z
-    wp = a_posVel.xy - vec2(1.4, 3.8) * z * 1.65 + offset * (1.0 + heat * 0.22);
-  }
-
-  wp += u_shake;
-  vec2 ndc = vec2((wp.x / u_worldSize.x) * 2.0 - 1.0, 1.0 - (wp.y / u_worldSize.y) * 2.0);
-  gl_Position = vec4(ndc, 0.0, 1.0);
-
-  v_local = a_quad;
-  v_color = getFactionColor(owner);
-  v_z = z;
-  v_heat = heat;
-  v_seed = seed;
-  v_pass = u_pass;
-}`;
-
-const GRAIN_FS = `#version 300 es
-precision highp float;
-in vec2 v_local;
-in vec3 v_color;
-in float v_z;
-in float v_heat;
-in float v_seed;
-in float v_pass;
-out vec4 fragColor;
-
-void main() {
-  float r2 = dot(v_local, v_local);
-  if (r2 > 1.0) discard;
-
-  if (v_pass < 0.5) {
-    // Soft grounded shadow
-    float a = (1.0 - r2) * 0.42;
-    fragColor = vec4(0.01, 0.02, 0.05, a);
-    return;
-  }
-
-  // 3D spherical crystal normal
-  float nz = sqrt(max(0.0, 1.0 - r2));
-  vec3 N = normalize(vec3(v_local.x, -v_local.y, nz));
-  vec3 L = normalize(vec3(-0.55, 0.65, 0.72));
-  vec3 V = vec3(0.0, 0.0, 1.0);
-  vec3 H = normalize(L + V);
-
-  float diff = max(dot(N, L), 0.0);
-  float spec = pow(max(dot(N, H), 0.0), 18.0 + v_seed * 16.0);
-  float rim = pow(1.0 - nz, 2.2);
-
-  // Base lit crystal sand shade
-  vec3 shaded = v_color * (0.34 + 0.78 * diff + v_z * 0.26)
-              + vec3(0.95, 0.98, 1.0) * spec * (0.65 + v_z * 0.45)
-              + v_color * rim * 0.35;
-
-  // Dramatic Encirclement Heat Overload Glow!
-  if (v_heat > 0.05) {
-    vec3 hotCol = mix(vec3(1.0, 0.45, 0.15), vec3(1.0, 0.96, 0.92), smoothstep(0.35, 0.95, v_heat));
-    shaded = mix(shaded, hotCol * 1.35, smoothstep(0.08, 0.85, v_heat));
-  }
-
-  float edgeAlpha = smoothstep(1.0, 0.72, r2);
-  fragColor = vec4(shaded, edgeAlpha);
-}`;
-
-// ---------------------------------------------------------------------------
-// 4. 2.5D Extruded Prism Monolith Obstacles Shader (Fullscreen Analytic SDF)
-// ---------------------------------------------------------------------------
-const OBSTACLES_FS = `#version 300 es
+const OBS_BAKE_FS = `#version 300 es
 precision highp float;
 in vec2 v_uv;
 out vec4 fragColor;
 
 uniform vec2 u_worldSize;
-uniform vec2 u_shake;
-uniform float u_time;
 uniform int u_obsCount;
-uniform vec4 u_obsA[${MAX_OBSTACLES}]; // type, x, y, hx
-uniform vec4 u_obsB[${MAX_OBSTACLES}]; // hy, angle, height, bevel
+uniform vec4 u_obsA[${MAX_OBSTACLES}];
+uniform vec4 u_obsB[${MAX_OBSTACLES}];
 
 float sdObs(vec2 p, vec4 a, vec4 b, out vec2 outNormal) {
   vec2 d = p - a.yz;
@@ -367,9 +178,9 @@ float sdObs(vec2 p, vec4 a, vec4 b, out vec2 outNormal) {
 }
 
 void main() {
-  vec2 wp = vec2(v_uv.x * u_worldSize.x, (1.0 - v_uv.y) * u_worldSize.y) - u_shake;
+  vec2 wp = vec2(v_uv.x * u_worldSize.x, (1.0 - v_uv.y) * u_worldSize.y);
   vec2 light2D = normalize(vec2(-0.62, -0.78));
-  vec2 extrudeDir = vec2(-0.26, -0.46); // Top cap shifts up-left for 2.5D height
+  vec2 extrudeDir = vec2(-0.26, -0.46);
 
   vec4 outCol = vec4(0.0);
 
@@ -384,7 +195,6 @@ void main() {
     float dTop = sdObs(wp - topShift, a, b, nTop);
     float dBase = sdObs(wp, a, b, nBase);
 
-    // Check extruded side wall via 4-step height sweep
     float minSide = dBase;
     vec2 sideNormal = nBase;
     float sideFrac = 0.0;
@@ -400,45 +210,233 @@ void main() {
     }
 
     if (dTop < 1.5) {
-      // Top beveled crystal prism face
       float aa = smoothstep(1.5, -0.8, dTop);
       float bevelEdge = smoothstep(-10.0, -1.0, dTop);
       float facet = dot(nTop, light2D) * 0.5 + 0.5;
-      vec3 topBase = vec3(0.11, 0.16, 0.25) + vec3(0.05, 0.11, 0.18) * facet;
-      // Subtle diagonal prism sheen
-      float sheen = smoothstep(0.6, 1.0, sin((wp.x * 0.025 + wp.y * 0.025) + u_time * 0.4) * 0.5 + 0.5) * 0.08;
-      // Crisp cyan-ice rim highlight on sun-facing bevel
-      vec3 rimCol = mix(vec3(0.18, 0.36, 0.56), vec3(0.55, 0.88, 1.0), facet);
-      vec3 col = topBase + sheen + rimCol * bevelEdge * 0.72;
+      vec3 topBase = vec3(0.11, 0.17, 0.27) + vec3(0.06, 0.12, 0.20) * facet;
+      // Subtle geometric prism facet line
+      float sheen = smoothstep(0.65, 1.0, sin((wp.x * 0.028 + wp.y * 0.028)) * 0.5 + 0.5) * 0.08;
+      vec3 rimCol = mix(vec3(0.20, 0.40, 0.62), vec3(0.60, 0.92, 1.0), facet);
+      vec3 col = topBase + sheen + rimCol * bevelEdge * 0.78;
       outCol = vec4(col, aa);
     } else if (minSide < 1.5) {
-      // 2.5D extruded obsidian prism side wall
       float aa = smoothstep(1.5, -0.8, minSide);
       float lit = max(0.0, dot(sideNormal, light2D));
-      vec3 wallCol = mix(vec3(0.04, 0.06, 0.11), vec3(0.13, 0.21, 0.33), lit * 0.8 + sideFrac * 0.35);
-      // Subtle vertical ridge catch-light
-      wallCol += vec3(0.08, 0.22, 0.35) * pow(lit, 3.0) * 0.5;
+      vec3 wallCol = mix(vec3(0.04, 0.065, 0.12), vec3(0.14, 0.22, 0.35), lit * 0.8 + sideFrac * 0.35);
+      wallCol += vec3(0.09, 0.24, 0.38) * pow(lit, 3.0) * 0.52;
       if (outCol.a < 0.99) {
         outCol = vec4(wallCol, aa);
       }
     }
   }
 
-  if (outCol.a <= 0.001) discard;
   fragColor = outCol;
 }`;
 
 // ---------------------------------------------------------------------------
-// 5. Sparks + Encirclement Rings + Cursor Beacons (Additive Overlay)
+// 3. FAST PER-FRAME COMPOSITE SHADERS (Zero SDF loops!)
+// ---------------------------------------------------------------------------
+const FLOOR_BLIT_FS = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+out vec4 fragColor;
+
+uniform sampler2D u_floorTex;
+uniform sampler2D u_trailTex;
+uniform vec2 u_worldSize;
+uniform vec2 u_shakeUV;
+uniform float u_zoom;
+uniform float u_encIntensity;
+uniform float u_useTrails;
+
+void main() {
+  vec2 uv = (v_uv - 0.5) / u_zoom + 0.5 - u_shakeUV;
+  vec3 col = texture(u_floorTex, clamp(uv, 0.0, 1.0)).rgb;
+  if (u_useTrails > 0.5) {
+    col += texture(u_trailTex, clamp(uv, 0.0, 1.0)).rgb * 0.64;
+  }
+
+  // Dynamic arena inner border pulse
+  vec2 wp = vec2(uv.x * u_worldSize.x, (1.0 - uv.y) * u_worldSize.y);
+  float edgeDist = min(min(wp.x, u_worldSize.x - wp.x), min(wp.y, u_worldSize.y - wp.y));
+  float borderGlow = smoothstep(18.0, 0.0, edgeDist);
+  vec3 borderCol = mix(vec3(0.14, 0.48, 0.78), vec3(1.0, 0.36, 0.52), u_encIntensity * 0.65);
+  col += borderCol * borderGlow * (0.42 + u_encIntensity * 0.25);
+
+  fragColor = vec4(col, 1.0);
+}`;
+
+const OBS_BLIT_FS = `#version 300 es
+precision mediump float;
+in vec2 v_uv;
+out vec4 fragColor;
+
+uniform sampler2D u_obsTex;
+uniform vec2 u_shakeUV;
+uniform float u_zoom;
+uniform float u_encIntensity;
+
+void main() {
+  vec2 uv = (v_uv - 0.5) / u_zoom + 0.5 - u_shakeUV;
+  vec4 c = texture(u_obsTex, uv);
+  if (c.a <= 0.01) discard;
+  c.rgb += vec3(0.16, 0.08, 0.14) * u_encIntensity * c.a;
+  fragColor = c;
+}`;
+
+// ---------------------------------------------------------------------------
+// 4. Trail Fade & Stamp Shaders
+// ---------------------------------------------------------------------------
+const TRAIL_FADE_FS = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+out vec4 fragColor;
+uniform sampler2D u_prevTex;
+void main() {
+  vec4 c = texture(u_prevTex, v_uv);
+  fragColor = vec4(c.rgb * 0.89 - 0.002, 1.0);
+}`;
+
+const TRAIL_STAMP_VS = `#version 300 es
+precision highp float;
+layout(location = 0) in vec2 a_quad;
+layout(location = 1) in vec4 a_posVel;
+layout(location = 2) in vec4 a_state;
+
+uniform vec2 u_worldSize;
+out vec2 v_local;
+out vec3 v_color;
+out float v_alpha;
+
+vec3 getFactionColor(int idx) {
+  if (idx == 0) return vec3(0.16, 0.89, 1.00);
+  if (idx == 1) return vec3(1.00, 0.26, 0.40);
+  if (idx == 2) return vec3(1.00, 0.77, 0.24);
+  return vec3(0.78, 0.49, 1.00);
+}
+
+void main() {
+  float speed = length(a_posVel.zw);
+  float r = 6.2 + min(speed * 0.018, 4.2);
+  vec2 wp = a_posVel.xy + a_quad * r;
+  vec2 ndc = vec2((wp.x / u_worldSize.x) * 2.0 - 1.0, 1.0 - (wp.y / u_worldSize.y) * 2.0);
+  gl_Position = vec4(ndc, 0.0, 1.0);
+  v_local = a_quad;
+
+  int owner = int(floor(a_state.w));
+  vec3 baseCol = getFactionColor(owner);
+  v_color = mix(baseCol, vec3(1.0, 0.85, 0.95), a_state.y * 0.75);
+  v_alpha = clamp(0.055 + speed * 0.00055 + a_state.y * 0.14, 0.0, 0.26);
+}`;
+
+const TRAIL_STAMP_FS = `#version 300 es
+precision highp float;
+in vec2 v_local;
+in vec3 v_color;
+in float v_alpha;
+out vec4 fragColor;
+void main() {
+  float d = dot(v_local, v_local);
+  if (d > 1.0) discard;
+  float falloff = (1.0 - d) * (1.0 - d);
+  fragColor = vec4(v_color * v_alpha * falloff, 1.0);
+}`;
+
+// ---------------------------------------------------------------------------
+// 5. 2.5D Lit & Shaded Instanced Sand Grains Shader (Single-Pass Shadow + Lit Bead!)
+// ---------------------------------------------------------------------------
+const GRAIN_VS = `#version 300 es
+precision mediump float;
+layout(location = 0) in vec2 a_quad;
+layout(location = 1) in vec4 a_posVel;
+layout(location = 2) in vec4 a_state;
+
+uniform vec2 u_worldSize;
+uniform vec2 u_shake;
+uniform float u_zoom;
+
+out vec2 v_local;
+out vec3 v_color;
+out float v_z;
+out float v_heat;
+
+vec3 getFactionColor(int idx) {
+  if (idx == 0) return vec3(0.16, 0.89, 1.00);
+  if (idx == 1) return vec3(1.00, 0.26, 0.40);
+  if (idx == 2) return vec3(1.00, 0.77, 0.24);
+  return vec3(0.78, 0.49, 1.00);
+}
+
+void main() {
+  int owner = int(floor(a_state.w));
+  float seed = fract(a_state.w);
+  float z = a_state.x;
+  float heat = a_state.y;
+  float hp = a_state.z;
+
+  float baseR = (4.8 + seed * 1.4) * (0.72 + 0.28 * hp) * (1.0 + z * 0.16);
+  vec2 wp = a_posVel.xy - vec2(1.1, 3.2) * z * 1.5 + a_quad * (baseR * (1.32 + heat * 0.18)) + u_shake;
+  vec2 ndc = vec2((wp.x / u_worldSize.x) * 2.0 - 1.0, 1.0 - (wp.y / u_worldSize.y) * 2.0) * u_zoom;
+  gl_Position = vec4(ndc, 0.0, 1.0);
+
+  v_local = a_quad * 1.32;
+  v_color = getFactionColor(owner);
+  v_z = z;
+  v_heat = heat;
+}`;
+
+const GRAIN_FS = `#version 300 es
+precision mediump float;
+in vec2 v_local;
+in vec3 v_color;
+in float v_z;
+in float v_heat;
+out vec4 fragColor;
+
+void main() {
+  float r2 = dot(v_local, v_local);
+  if (r2 <= 1.0) {
+    float nz = sqrt(max(0.0, 1.0 - r2));
+    float diff = max(-0.55 * v_local.x - 0.65 * v_local.y + 0.72 * nz, 0.0);
+    float hDot = max(-0.30 * v_local.x - 0.35 * v_local.y + 0.89 * nz, 0.0);
+    float s2 = hDot * hDot;
+    float s4 = s2 * s2;
+    float spec = s4 * s4 * s4;
+    float rim = (1.0 - nz) * (1.0 - nz);
+
+    vec3 shaded = v_color * (0.36 + 0.76 * diff + v_z * 0.26)
+                + vec3(0.95, 0.98, 1.0) * spec * (0.72 + v_z * 0.45)
+                + v_color * rim * 0.32;
+
+    if (v_heat > 0.06) {
+      vec3 hotCol = mix(vec3(1.0, 0.45, 0.15), vec3(1.0, 0.96, 0.92), smoothstep(0.35, 0.95, v_heat));
+      shaded = mix(shaded, hotCol * 1.35, smoothstep(0.08, 0.85, v_heat));
+    }
+
+    float edgeAlpha = smoothstep(1.0, 0.70, r2);
+    fragColor = vec4(shaded, edgeAlpha);
+    return;
+  }
+
+  vec2 sh = v_local - vec2(0.32, 0.38);
+  float sr2 = dot(sh, sh);
+  if (sr2 > 0.95) discard;
+  float sa = (0.95 - sr2) * 0.40;
+  fragColor = vec4(0.01, 0.02, 0.05, sa);
+}`;
+
+// ---------------------------------------------------------------------------
+// 6. Sparks, Pull Tethers, Shockwaves, Encirclement Rings & Cursor Beacons
 // ---------------------------------------------------------------------------
 const SPARK_VS = `#version 300 es
 precision highp float;
 layout(location = 0) in vec2 a_quad;
-layout(location = 1) in vec4 a_posVel; // x, y, vx, vy
-layout(location = 2) in vec2 a_meta;   // lifeNorm, colorIdx
+layout(location = 1) in vec4 a_posVel;
+layout(location = 2) in vec2 a_meta;
 
 uniform vec2 u_worldSize;
 uniform vec2 u_shake;
+uniform float u_zoom;
 out vec2 v_local;
 out vec3 v_color;
 out float v_life;
@@ -448,7 +446,7 @@ vec3 getSparkColor(int idx) {
   if (idx == 1) return vec3(1.00, 0.42, 0.55);
   if (idx == 2) return vec3(1.00, 0.86, 0.38);
   if (idx == 3) return vec3(0.86, 0.65, 1.00);
-  return vec3(1.00, 0.97, 0.85); // White-hot encirclement spark
+  return vec3(1.00, 0.97, 0.85);
 }
 
 void main() {
@@ -461,7 +459,7 @@ void main() {
   float wid = (2.4 + (a_meta.y > 3.5 ? 1.5 : 0.0)) * life;
 
   vec2 wp = a_posVel.xy + dir * (a_quad.x * len) + perp * (a_quad.y * wid) + u_shake;
-  vec2 ndc = vec2((wp.x / u_worldSize.x) * 2.0 - 1.0, 1.0 - (wp.y / u_worldSize.y) * 2.0);
+  vec2 ndc = vec2((wp.x / u_worldSize.x) * 2.0 - 1.0, 1.0 - (wp.y / u_worldSize.y) * 2.0) * u_zoom;
   gl_Position = vec4(ndc, 0.0, 1.0);
   v_local = a_quad;
   v_color = getSparkColor(int(a_meta.y + 0.5));
@@ -486,12 +484,13 @@ precision highp float;
 layout(location = 0) in vec2 a_quad;
 uniform vec2 u_worldSize;
 uniform vec2 u_shake;
+uniform float u_zoom;
 uniform vec2 u_center;
 uniform float u_radius;
 out vec2 v_local;
 void main() {
   vec2 wp = u_center + a_quad * u_radius + u_shake;
-  vec2 ndc = vec2((wp.x / u_worldSize.x) * 2.0 - 1.0, 1.0 - (wp.y / u_worldSize.y) * 2.0);
+  vec2 ndc = vec2((wp.x / u_worldSize.x) * 2.0 - 1.0, 1.0 - (wp.y / u_worldSize.y) * 2.0) * u_zoom;
   gl_Position = vec4(ndc, 0.0, 1.0);
   v_local = a_quad;
 }`;
@@ -503,7 +502,7 @@ out vec4 fragColor;
 uniform vec3 u_color;
 uniform float u_time;
 uniform float u_intensity;
-uniform float u_kind; // 0 = cursor vortex beacon, 1 = encirclement hotspot crush ring
+uniform float u_kind; // 0 = cursor beacon, 1 = encirclement crush ring, 2 = expanding prism shockwave
 
 void main() {
   float r = length(v_local);
@@ -513,28 +512,68 @@ void main() {
   if (u_kind < 0.5) {
     // Cursor Prism Vortex Beacon
     float core = smoothstep(0.24, 0.06, r);
-    // Diamond crystal core
     float diamond = smoothstep(0.28, 0.16, abs(v_local.x) + abs(v_local.y));
-    // Rotating dashed outer ring
     float ring = smoothstep(0.08, 0.0, abs(r - 0.72));
     float dash = smoothstep(0.0, 0.25, sin(ang * 4.0 + u_time * 3.8));
-    // Inward pull ripple wave
     float waveR = fract(1.0 - u_time * 0.95);
     float ripple = smoothstep(0.07, 0.0, abs(r - waveR)) * (1.0 - waveR) * 0.55;
 
     float a = diamond * 0.95 + core * 0.5 + ring * (0.45 + 0.55 * dash) + ripple;
     vec3 col = mix(u_color, vec3(1.0), diamond * 0.65);
     fragColor = vec4(col * a * u_intensity, a * u_intensity);
-  } else {
-    // Encirclement Overload Crush Ring!
-    float pulse = 0.85 + 0.15 * sin(u_time * 12.0);
+  } else if (u_kind < 1.5) {
+    // Encirclement Overload Crush Ring with inward squeeze chevrons
+    float pulse = 0.86 + 0.14 * sin(u_time * 12.0);
     float ring1 = smoothstep(0.11, 0.0, abs(r - 0.82 * pulse));
     float seg = smoothstep(-0.2, 0.3, sin(ang * 6.0 - u_time * 6.5));
+    float innerWave = smoothstep(0.08, 0.0, abs(r - (0.75 - fract(u_time * 1.4) * 0.45))) * 0.45;
     float innerGlow = pow(max(0.0, 1.0 - r), 2.2) * 0.32;
-    float a = (ring1 * (0.55 + 0.45 * seg) + innerGlow) * u_intensity;
+    float a = (ring1 * (0.55 + 0.45 * seg) + innerWave + innerGlow) * u_intensity;
     vec3 col = mix(vec3(1.0, 0.35, 0.18), vec3(1.0, 0.95, 0.82), ring1 * 0.6);
     fragColor = vec4(col * a * 1.25, a);
+  } else {
+    // Expanding Prism Shatter Shockwave
+    float ring = smoothstep(0.14, 0.0, abs(r - 0.88));
+    float prismFacet = 0.75 + 0.25 * cos(ang * 8.0 + u_time * 4.0);
+    float a = ring * prismFacet * u_intensity;
+    vec3 col = mix(u_color, vec3(1.0, 0.98, 0.92), 0.5);
+    fragColor = vec4(col * a * 1.5, a);
   }
+}`;
+
+const TETHER_VS = `#version 300 es
+precision highp float;
+layout(location = 0) in vec2 a_quad; // x in [-1,1] along beam, y in [-1,1] across beam
+uniform vec2 u_worldSize;
+uniform vec2 u_shake;
+uniform float u_zoom;
+uniform vec2 u_start;
+uniform vec2 u_end;
+out vec2 v_uv;
+void main() {
+  vec2 delta = u_end - u_start;
+  float len = max(1.0, length(delta));
+  vec2 dir = delta / len;
+  vec2 perp = vec2(-dir.y, dir.x);
+  float t = a_quad.x * 0.5 + 0.5;
+  vec2 wp = mix(u_start, u_end, t) + perp * (a_quad.y * 2.5) + u_shake;
+  vec2 ndc = vec2((wp.x / u_worldSize.x) * 2.0 - 1.0, 1.0 - (wp.y / u_worldSize.y) * 2.0) * u_zoom;
+  gl_Position = vec4(ndc, 0.0, 1.0);
+  v_uv = vec2(t * len, a_quad.y);
+}`;
+
+const TETHER_FS = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+out vec4 fragColor;
+uniform vec3 u_color;
+uniform float u_time;
+uniform float u_alpha;
+void main() {
+  float dash = smoothstep(0.15, 0.55, sin(v_uv.x * 0.22 - u_time * 12.0));
+  float edge = 1.0 - abs(v_uv.y);
+  float a = dash * edge * u_alpha;
+  fragColor = vec4(u_color * a, a);
 }`;
 
 export class PrismRenderer {
@@ -542,7 +581,9 @@ export class PrismRenderer {
     this.canvas = canvas;
     const gl = canvas.getContext('webgl2', {
       alpha: false,
-      antialias: true,
+      antialias: false, // Shaders are analytically anti-aliased; disabling MSAA gives 3-4x SwiftShader speedup!
+      depth: false,
+      stencil: false,
       powerPreference: 'high-performance',
       preserveDrawingBuffer: false,
     });
@@ -551,23 +592,30 @@ export class PrismRenderer {
     }
     this.gl = gl;
     this.time = 0;
+    this.quality = 'ultra'; // 'ultra' | 'fast'
+    this.bakedSig = '';
+    this.bakedW = 0;
+    this.bakedH = 0;
 
     this._initGeometry();
     this._initPrograms();
     this._initTrailFBOs();
+    this._initStaticBakeFBOs(1280, 720);
     this.resize();
+  }
+
+  setQuality(q) {
+    this.quality = q === 'fast' ? 'fast' : 'ultra';
   }
 
   _initGeometry() {
     const gl = this.gl;
-    // Shared unit quad [-1, 1]
     this.quadVBO = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quadVBO);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
       -1, -1,  1, -1,  -1, 1,  1, 1
     ]), gl.STATIC_DRAW);
 
-    // Grain instance buffer (MAX_GRAINS * 8 floats)
     this.grainVBO = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.grainVBO);
     gl.bufferData(gl.ARRAY_BUFFER, MAX_GRAINS * 8 * 4, gl.DYNAMIC_DRAW);
@@ -586,7 +634,21 @@ export class PrismRenderer {
     gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16);
     gl.vertexAttribDivisor(2, 1);
 
-    // Spark instance buffer (MAX_SPARKS * 6 floats)
+    // Trail stamp VAO (stride 64 bytes -> stamps every 2nd grain for 2x trail speed & identical glow!)
+    this.trailStampVAO = gl.createVertexArray();
+    gl.bindVertexArray(this.trailStampVAO);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.quadVBO);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.grainVBO);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 64, 0);
+    gl.vertexAttribDivisor(1, 1);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 64, 16);
+    gl.vertexAttribDivisor(2, 1);
+
     this.sparkVBO = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.sparkVBO);
     gl.bufferData(gl.ARRAY_BUFFER, MAX_SPARKS * 6 * 4, gl.DYNAMIC_DRAW);
@@ -605,36 +667,56 @@ export class PrismRenderer {
     gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 24, 16);
     gl.vertexAttribDivisor(2, 1);
 
-    // Simple quad VAO for rings/beacons
     this.ringVAO = gl.createVertexArray();
     gl.bindVertexArray(this.ringVAO);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quadVBO);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
-    // Empty VAO for fullscreen triangles
     this.emptyVAO = gl.createVertexArray();
     gl.bindVertexArray(null);
   }
 
   _initPrograms() {
     const gl = this.gl;
-    this.floorProg = createProgram(gl, FULLSCREEN_VS, FLOOR_FS);
+    this.floorBakeProg = createProgram(gl, FULLSCREEN_VS, FLOOR_BAKE_FS);
+    this.obsBakeProg = createProgram(gl, FULLSCREEN_VS, OBS_BAKE_FS);
+    this.floorBlitProg = createProgram(gl, FULLSCREEN_VS, FLOOR_BLIT_FS);
+    this.obsBlitProg = createProgram(gl, FULLSCREEN_VS, OBS_BLIT_FS);
     this.trailFadeProg = createProgram(gl, FULLSCREEN_VS, TRAIL_FADE_FS);
     this.trailStampProg = createProgram(gl, TRAIL_STAMP_VS, TRAIL_STAMP_FS);
     this.grainProg = createProgram(gl, GRAIN_VS, GRAIN_FS);
-    this.obsProg = createProgram(gl, FULLSCREEN_VS, OBSTACLES_FS);
     this.sparkProg = createProgram(gl, SPARK_VS, SPARK_FS);
     this.ringProg = createProgram(gl, RING_VS, RING_FS);
+    this.tetherProg = createProgram(gl, TETHER_VS, TETHER_FS);
 
-    this.locFloor = {
-      worldSize: gl.getUniformLocation(this.floorProg, 'u_worldSize'),
-      time: gl.getUniformLocation(this.floorProg, 'u_time'),
-      obsCount: gl.getUniformLocation(this.floorProg, 'u_obsCount'),
-      obsA: gl.getUniformLocation(this.floorProg, 'u_obsA'),
-      obsB: gl.getUniformLocation(this.floorProg, 'u_obsB'),
-      trailTex: gl.getUniformLocation(this.floorProg, 'u_trailTex'),
-      encIntensity: gl.getUniformLocation(this.floorProg, 'u_encIntensity'),
+    this.locFloorBake = {
+      worldSize: gl.getUniformLocation(this.floorBakeProg, 'u_worldSize'),
+      obsCount: gl.getUniformLocation(this.floorBakeProg, 'u_obsCount'),
+      obsA: gl.getUniformLocation(this.floorBakeProg, 'u_obsA'),
+      obsB: gl.getUniformLocation(this.floorBakeProg, 'u_obsB'),
+    };
+    this.locObsBake = {
+      worldSize: gl.getUniformLocation(this.obsBakeProg, 'u_worldSize'),
+      obsCount: gl.getUniformLocation(this.obsBakeProg, 'u_obsCount'),
+      obsA: gl.getUniformLocation(this.obsBakeProg, 'u_obsA'),
+      obsB: gl.getUniformLocation(this.obsBakeProg, 'u_obsB'),
+    };
+    this.locFloorBlit = {
+      floorTex: gl.getUniformLocation(this.floorBlitProg, 'u_floorTex'),
+      trailTex: gl.getUniformLocation(this.floorBlitProg, 'u_trailTex'),
+      worldSize: gl.getUniformLocation(this.floorBlitProg, 'u_worldSize'),
+      shakeUV: gl.getUniformLocation(this.floorBlitProg, 'u_shakeUV'),
+      zoom: gl.getUniformLocation(this.floorBlitProg, 'u_zoom'),
+      encIntensity: gl.getUniformLocation(this.floorBlitProg, 'u_encIntensity'),
+      useTrails: gl.getUniformLocation(this.floorBlitProg, 'u_useTrails'),
+    };
+    this.locObsBlit = {
+      obsTex: gl.getUniformLocation(this.obsBlitProg, 'u_obsTex'),
+      shakeUV: gl.getUniformLocation(this.obsBlitProg, 'u_shakeUV'),
+      zoom: gl.getUniformLocation(this.obsBlitProg, 'u_zoom'),
+      time: gl.getUniformLocation(this.obsBlitProg, 'u_time'),
+      encIntensity: gl.getUniformLocation(this.obsBlitProg, 'u_encIntensity'),
     };
     this.locTrailFade = {
       prevTex: gl.getUniformLocation(this.trailFadeProg, 'u_prevTex'),
@@ -645,23 +727,18 @@ export class PrismRenderer {
     this.locGrain = {
       worldSize: gl.getUniformLocation(this.grainProg, 'u_worldSize'),
       shake: gl.getUniformLocation(this.grainProg, 'u_shake'),
+      zoom: gl.getUniformLocation(this.grainProg, 'u_zoom'),
       pass: gl.getUniformLocation(this.grainProg, 'u_pass'),
-    };
-    this.locObs = {
-      worldSize: gl.getUniformLocation(this.obsProg, 'u_worldSize'),
-      shake: gl.getUniformLocation(this.obsProg, 'u_shake'),
-      time: gl.getUniformLocation(this.obsProg, 'u_time'),
-      obsCount: gl.getUniformLocation(this.obsProg, 'u_obsCount'),
-      obsA: gl.getUniformLocation(this.obsProg, 'u_obsA'),
-      obsB: gl.getUniformLocation(this.obsProg, 'u_obsB'),
     };
     this.locSpark = {
       worldSize: gl.getUniformLocation(this.sparkProg, 'u_worldSize'),
       shake: gl.getUniformLocation(this.sparkProg, 'u_shake'),
+      zoom: gl.getUniformLocation(this.sparkProg, 'u_zoom'),
     };
     this.locRing = {
       worldSize: gl.getUniformLocation(this.ringProg, 'u_worldSize'),
       shake: gl.getUniformLocation(this.ringProg, 'u_shake'),
+      zoom: gl.getUniformLocation(this.ringProg, 'u_zoom'),
       center: gl.getUniformLocation(this.ringProg, 'u_center'),
       radius: gl.getUniformLocation(this.ringProg, 'u_radius'),
       color: gl.getUniformLocation(this.ringProg, 'u_color'),
@@ -669,36 +746,73 @@ export class PrismRenderer {
       intensity: gl.getUniformLocation(this.ringProg, 'u_intensity'),
       kind: gl.getUniformLocation(this.ringProg, 'u_kind'),
     };
+    this.locTether = {
+      worldSize: gl.getUniformLocation(this.tetherProg, 'u_worldSize'),
+      shake: gl.getUniformLocation(this.tetherProg, 'u_shake'),
+      zoom: gl.getUniformLocation(this.tetherProg, 'u_zoom'),
+      start: gl.getUniformLocation(this.tetherProg, 'u_start'),
+      end: gl.getUniformLocation(this.tetherProg, 'u_end'),
+      color: gl.getUniformLocation(this.tetherProg, 'u_color'),
+      time: gl.getUniformLocation(this.tetherProg, 'u_time'),
+      alpha: gl.getUniformLocation(this.tetherProg, 'u_alpha'),
+    };
 
     this.obsA = new Float32Array(MAX_OBSTACLES * 4);
     this.obsB = new Float32Array(MAX_OBSTACLES * 4);
   }
 
+  _createFBO(w, h) {
+    const gl = this.gl;
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { fbo, tex };
+  }
+
+  _initStaticBakeFBOs(w, h) {
+    const gl = this.gl;
+    if (this.floorBakeFBO) gl.deleteFramebuffer(this.floorBakeFBO);
+    if (this.floorBakeTex) gl.deleteTexture(this.floorBakeTex);
+    if (this.obsBakeFBO) gl.deleteFramebuffer(this.obsBakeFBO);
+    if (this.obsBakeTex) gl.deleteTexture(this.obsBakeTex);
+
+    const fl = this._createFBO(w, h);
+    this.floorBakeFBO = fl.fbo;
+    this.floorBakeTex = fl.tex;
+
+    const ob = this._createFBO(w, h);
+    this.obsBakeFBO = ob.fbo;
+    this.obsBakeTex = ob.tex;
+
+    this.bakedW = w;
+    this.bakedH = h;
+    this.bakedSig = '';
+  }
+
   _initTrailFBOs() {
     const gl = this.gl;
-    this.trailW = 640;
-    this.trailH = 400;
+    this.trailW = 320;
+    this.trailH = 180;
     this.trailFBOs = [];
     this.trailTexs = [];
     this.trailIdx = 0;
 
     for (let i = 0; i < 2; i++) {
-      const tex = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, this.trailW, this.trailH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-
-      const fbo = gl.createFramebuffer();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      const pair = this._createFBO(this.trailW, this.trailH);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, pair.fbo);
       gl.clearColor(0, 0, 0, 1);
       gl.clear(gl.COLOR_BUFFER_BIT);
-
-      this.trailTexs.push(tex);
-      this.trailFBOs.push(fbo);
+      this.trailTexs.push(pair.tex);
+      this.trailFBOs.push(pair.fbo);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
@@ -714,14 +828,58 @@ export class PrismRenderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
+  invalidateBake() {
+    this.bakedSig = '';
+  }
+
+  _bakeStaticArena(obsCount) {
+    const gl = this.gl;
+    const bw = Math.min(this.canvas.width, 1920);
+    const bh = Math.min(this.canvas.height, 1080);
+    if (bw !== this.bakedW || bh !== this.bakedH) {
+      this._initStaticBakeFBOs(bw, bh);
+    }
+
+    gl.disable(gl.BLEND);
+    gl.viewport(0, 0, this.bakedW, this.bakedH);
+    gl.bindVertexArray(this.emptyVAO);
+
+    // 1. Bake Floor + Analytical Soft Obstacle Shadows
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.floorBakeFBO);
+    gl.useProgram(this.floorBakeProg);
+    gl.uniform2f(this.locFloorBake.worldSize, WORLD_W, WORLD_H);
+    gl.uniform1i(this.locFloorBake.obsCount, obsCount);
+    if (obsCount > 0) {
+      gl.uniform4fv(this.locFloorBake.obsA, this.obsA);
+      gl.uniform4fv(this.locFloorBake.obsB, this.obsB);
+    }
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    // 2. Bake 2.5D Extruded Prism Monoliths
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.obsBakeFBO);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    if (obsCount > 0) {
+      gl.useProgram(this.obsBakeProg);
+      gl.uniform2f(this.locObsBake.worldSize, WORLD_W, WORLD_H);
+      gl.uniform1i(this.locObsBake.obsCount, obsCount);
+      gl.uniform4fv(this.locObsBake.obsA, this.obsA);
+      gl.uniform4fv(this.locObsBake.obsB, this.obsB);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
   resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
     const rect = this.canvas.getBoundingClientRect();
     const w = Math.max(1, Math.floor(rect.width * dpr));
     const h = Math.max(1, Math.floor(rect.height * dpr));
     if (this.canvas.width !== w || this.canvas.height !== h) {
       this.canvas.width = w;
       this.canvas.height = h;
+      this.bakedSig = '';
     }
   }
 
@@ -735,143 +893,198 @@ export class PrismRenderer {
     const grainCount = Math.min(wasm._get_grains_count(), MAX_GRAINS);
     const sparkPtr = wasm._get_sparks_ptr() >> 2;
     const sparkCount = Math.min(wasm._get_sparks_count(), MAX_SPARKS);
+    const swPtr = wasm._get_shockwaves_ptr() >> 2;
+    const swCount = wasm._get_shockwaves_count();
     const obsPtr = wasm._get_obstacles_ptr() >> 2;
     const obsCount = Math.min(wasm._get_obstacles_count(), MAX_OBSTACLES);
     const hsPtr = wasm._get_hotspots_ptr() >> 2;
     const hsCount = wasm._get_hotspots_count();
     const playerPtr = wasm._get_players_ptr() >> 2;
     const encIntensity = wasm._get_encirclement_intensity();
-    const shakeMag = wasm._get_screen_shake() * 7.0;
+    const shakeMag = wasm._get_screen_shake() * 6.5;
+    const punch = wasm._get_camera_punch();
+    const zoom = 1.0 + punch * 0.016;
 
     const shakeX = shakeMag > 0.05 ? Math.sin(this.time * 73.0) * shakeMag : 0.0;
     const shakeY = shakeMag > 0.05 ? Math.cos(this.time * 61.0) * shakeMag : 0.0;
 
-    // Pack obstacles into uniform vec4 arrays
+    // Check if static arena bake needs updating (only happens on arena switch or resize!)
+    let sig = `${obsCount}:${this.canvas.width}x${this.canvas.height}`;
     for (let i = 0; i < obsCount; i++) {
       const src = obsPtr + i * 8;
-      const dst = i * 4;
-      this.obsA[dst + 0] = heap[src + 0];
-      this.obsA[dst + 1] = heap[src + 1];
-      this.obsA[dst + 2] = heap[src + 2];
-      this.obsA[dst + 3] = heap[src + 3];
-      this.obsB[dst + 0] = heap[src + 4];
-      this.obsB[dst + 1] = heap[src + 5];
-      this.obsB[dst + 2] = heap[src + 6];
-      this.obsB[dst + 3] = heap[src + 7];
+      sig += `|${heap[src + 1].toFixed(0)},${heap[src + 2].toFixed(0)}`;
+    }
+    if (sig !== this.bakedSig) {
+      for (let i = 0; i < obsCount; i++) {
+        const src = obsPtr + i * 8;
+        const dst = i * 4;
+        this.obsA[dst + 0] = heap[src + 0];
+        this.obsA[dst + 1] = heap[src + 1];
+        this.obsA[dst + 2] = heap[src + 2];
+        this.obsA[dst + 3] = heap[src + 3];
+        this.obsB[dst + 0] = heap[src + 4];
+        this.obsB[dst + 1] = heap[src + 5];
+        this.obsB[dst + 2] = heap[src + 6];
+        this.obsB[dst + 3] = heap[src + 7];
+      }
+      this._bakeStaticArena(obsCount);
+      this.bakedSig = sig;
     }
 
-    // Upload alive grains buffer once (reused for trail stamp, shadow pass, and lit pass)
+    // Upload alive grains buffer once
     if (grainCount > 0) {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.grainVBO);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, heap.subarray(grainPtr, grainPtr + grainCount * 8));
     }
 
-    // -----------------------------------------------------------------------
-    // Pass 1: Update persistent sand trail FBO (fade previous + stamp current)
-    // -----------------------------------------------------------------------
-    const srcIdx = this.trailIdx;
-    const dstIdx = 1 - this.trailIdx;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.trailFBOs[dstIdx]);
-    gl.viewport(0, 0, this.trailW, this.trailH);
-    gl.disable(gl.BLEND);
+    const useTrails = this.quality === 'ultra';
 
-    gl.useProgram(this.trailFadeProg);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.trailTexs[srcIdx]);
-    gl.uniform1i(this.locTrailFade.prevTex, 0);
-    gl.bindVertexArray(this.emptyVAO);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    // -----------------------------------------------------------------------
+    // Pass 1: Persistent Sand Trail FBO (Half-res, Ultra quality)
+    // -----------------------------------------------------------------------
+    if (useTrails) {
+      const srcIdx = this.trailIdx;
+      const dstIdx = 1 - this.trailIdx;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.trailFBOs[dstIdx]);
+      gl.viewport(0, 0, this.trailW, this.trailH);
+      gl.disable(gl.BLEND);
 
-    if (grainCount > 0) {
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.ONE, gl.ONE);
-      gl.useProgram(this.trailStampProg);
-      gl.uniform2f(this.locTrailStamp.worldSize, WORLD_W, WORLD_H);
-      gl.bindVertexArray(this.grainVAO);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, grainCount);
+      gl.useProgram(this.trailFadeProg);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.trailTexs[srcIdx]);
+      gl.uniform1i(this.locTrailFade.prevTex, 0);
+      gl.bindVertexArray(this.emptyVAO);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+      if (grainCount > 1) {
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE);
+        gl.useProgram(this.trailStampProg);
+        gl.uniform2f(this.locTrailStamp.worldSize, WORLD_W, WORLD_H);
+        gl.bindVertexArray(this.trailStampVAO);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, grainCount >> 1);
+      }
+      this.trailIdx = dstIdx;
     }
-    this.trailIdx = dstIdx;
 
     // -----------------------------------------------------------------------
-    // Pass 2: Main screen — Lit Floor + Analytical 2.5D Obstacle Shadows
+    // Pass 2: Blit Pre-Baked Floor + Shadows + Trails (1 texture lookup!)
     // -----------------------------------------------------------------------
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.disable(gl.BLEND);
 
-    gl.useProgram(this.floorProg);
-    gl.uniform2f(this.locFloor.worldSize, WORLD_W, WORLD_H);
-    gl.uniform1f(this.locFloor.time, this.time);
-    gl.uniform1i(this.locFloor.obsCount, obsCount);
-    if (obsCount > 0) {
-      gl.uniform4fv(this.locFloor.obsA, this.obsA);
-      gl.uniform4fv(this.locFloor.obsB, this.obsB);
-    }
+    gl.useProgram(this.floorBlitProg);
     gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.floorBakeTex);
+    gl.uniform1i(this.locFloorBlit.floorTex, 0);
+    gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.trailTexs[this.trailIdx]);
-    gl.uniform1i(this.locFloor.trailTex, 0);
-    gl.uniform1f(this.locFloor.encIntensity, encIntensity);
+    gl.uniform1i(this.locFloorBlit.trailTex, 1);
+    gl.uniform2f(this.locFloorBlit.worldSize, WORLD_W, WORLD_H);
+    gl.uniform2f(this.locFloorBlit.shakeUV, shakeX / WORLD_W, -shakeY / WORLD_H);
+    gl.uniform1f(this.locFloorBlit.zoom, zoom);
+    gl.uniform1f(this.locFloorBlit.encIntensity, encIntensity);
+    gl.uniform1f(this.locFloorBlit.useTrails, useTrails ? 1.0 : 0.0);
     gl.bindVertexArray(this.emptyVAO);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     // -----------------------------------------------------------------------
-    // Pass 3: 2.5D Instanced Sand Grains (Shadows then Lit Elevated Beads)
+    // Pass 3: Subtle Pull Tethers (Centroid -> Cursor)
+    // -----------------------------------------------------------------------
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    gl.useProgram(this.tetherProg);
+    gl.uniform2f(this.locTether.worldSize, WORLD_W, WORLD_H);
+    gl.uniform2f(this.locTether.shake, shakeX, shakeY);
+    gl.uniform1f(this.locTether.zoom, zoom);
+    gl.uniform1f(this.locTether.time, this.time);
+    gl.bindVertexArray(this.ringVAO);
+
+    for (let p = 0; p < 4; p++) {
+      const b = playerPtr + p * 12;
+      if (heap[b + 8] <= 0.5 || heap[b + 2] <= 0) continue;
+      const cx = heap[b + 0], cy = heap[b + 1];
+      const sx = heap[b + 10], sy = heap[b + 11];
+      const dist = Math.hypot(cx - sx, cy - sy);
+      if (dist < 38) continue;
+      const isAI = heap[b + 7] > 0.5;
+      const rgb = FACTION_COLORS[p].rgb;
+      gl.uniform2f(this.locTether.start, sx, sy);
+      gl.uniform2f(this.locTether.end, cx, cy);
+      gl.uniform3f(this.locTether.color, rgb[0], rgb[1], rgb[2]);
+      gl.uniform1f(this.locTether.alpha, isAI ? 0.16 : 0.30);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+
+    // -----------------------------------------------------------------------
+    // Pass 4: 2.5D Instanced Sand Grains (Single-Pass Ground Shadow + Lit Bead!)
     // -----------------------------------------------------------------------
     if (grainCount > 0) {
-      gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.useProgram(this.grainProg);
       gl.uniform2f(this.locGrain.worldSize, WORLD_W, WORLD_H);
       gl.uniform2f(this.locGrain.shake, shakeX, shakeY);
+      gl.uniform1f(this.locGrain.zoom, zoom);
       gl.bindVertexArray(this.grainVAO);
-
-      // Ground shadows
-      gl.uniform1f(this.locGrain.pass, 0.0);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, grainCount);
-
-      // Lit 2.5D elevated crystal beads
-      gl.uniform1f(this.locGrain.pass, 1.0);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, grainCount);
     }
 
     // -----------------------------------------------------------------------
-    // Pass 4: 2.5D Extruded Prism Monolith Obstacles
+    // Pass 5: Blit Pre-Baked 2.5D Extruded Prism Monoliths (1 texture lookup!)
     // -----------------------------------------------------------------------
     if (obsCount > 0) {
-      gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.useProgram(this.obsProg);
-      gl.uniform2f(this.locObs.worldSize, WORLD_W, WORLD_H);
-      gl.uniform2f(this.locObs.shake, shakeX, shakeY);
-      gl.uniform1f(this.locObs.time, this.time);
-      gl.uniform1i(this.locObs.obsCount, obsCount);
-      gl.uniform4fv(this.locObs.obsA, this.obsA);
-      gl.uniform4fv(this.locObs.obsB, this.obsB);
+      gl.useProgram(this.obsBlitProg);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.obsBakeTex);
+      gl.uniform1i(this.locObsBlit.obsTex, 0);
+      gl.uniform2f(this.locObsBlit.shakeUV, shakeX / WORLD_W, -shakeY / WORLD_H);
+      gl.uniform1f(this.locObsBlit.zoom, zoom);
+      gl.uniform1f(this.locObsBlit.encIntensity, encIntensity);
       gl.bindVertexArray(this.emptyVAO);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
 
     // -----------------------------------------------------------------------
-    // Pass 5: Additive Encirclement Hotspot Rings + Plasma Sparks + Cursor Beacons
+    // Pass 6: Additive Encirclement Rings + Expanding Shockwaves + Sparks + Beacons
     // -----------------------------------------------------------------------
-    gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
 
-    // Encirclement hotspot crush rings
-    if (hsCount > 0) {
+    if (hsCount > 0 || swCount > 0) {
       gl.useProgram(this.ringProg);
       gl.uniform2f(this.locRing.worldSize, WORLD_W, WORLD_H);
       gl.uniform2f(this.locRing.shake, shakeX, shakeY);
+      gl.uniform1f(this.locRing.zoom, zoom);
       gl.uniform1f(this.locRing.time, this.time);
-      gl.uniform1f(this.locRing.kind, 1.0);
-      gl.uniform3f(this.locRing.color, 1.0, 0.45, 0.25);
       gl.bindVertexArray(this.ringVAO);
-      for (let i = 0; i < hsCount; i++) {
-        const b = hsPtr + i * 4;
-        gl.uniform2f(this.locRing.center, heap[b], heap[b + 1]);
-        gl.uniform1f(this.locRing.radius, heap[b + 2]);
-        gl.uniform1f(this.locRing.intensity, heap[b + 3]);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+      // Encirclement hotspot crush rings (stride 6)
+      if (hsCount > 0) {
+        gl.uniform1f(this.locRing.kind, 1.0);
+        gl.uniform3f(this.locRing.color, 1.0, 0.45, 0.25);
+        for (let i = 0; i < hsCount; i++) {
+          const b = hsPtr + i * 6;
+          gl.uniform2f(this.locRing.center, heap[b], heap[b + 1]);
+          gl.uniform1f(this.locRing.radius, heap[b + 2]);
+          gl.uniform1f(this.locRing.intensity, heap[b + 3]);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        }
+      }
+
+      // Expanding prism shockwaves (stride 5)
+      if (swCount > 0) {
+        gl.uniform1f(this.locRing.kind, 2.0);
+        for (let i = 0; i < swCount; i++) {
+          const b = swPtr + i * 5;
+          const cIdx = Math.round(heap[b + 4]);
+          const rgb = cIdx < 4 ? FACTION_COLORS[cIdx].rgb : [1.0, 0.78, 0.35];
+          gl.uniform2f(this.locRing.center, heap[b], heap[b + 1]);
+          gl.uniform1f(this.locRing.radius, heap[b + 2]);
+          gl.uniform1f(this.locRing.intensity, heap[b + 3]);
+          gl.uniform3f(this.locRing.color, rgb[0], rgb[1], rgb[2]);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        }
       }
     }
 
@@ -882,6 +1095,7 @@ export class PrismRenderer {
       gl.useProgram(this.sparkProg);
       gl.uniform2f(this.locSpark.worldSize, WORLD_W, WORLD_H);
       gl.uniform2f(this.locSpark.shake, shakeX, shakeY);
+      gl.uniform1f(this.locSpark.zoom, zoom);
       gl.bindVertexArray(this.sparkVAO);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, sparkCount);
     }
@@ -890,20 +1104,19 @@ export class PrismRenderer {
     gl.useProgram(this.ringProg);
     gl.uniform2f(this.locRing.worldSize, WORLD_W, WORLD_H);
     gl.uniform2f(this.locRing.shake, shakeX, shakeY);
+    gl.uniform1f(this.locRing.zoom, zoom);
     gl.uniform1f(this.locRing.time, this.time);
     gl.uniform1f(this.locRing.kind, 0.0);
     gl.bindVertexArray(this.ringVAO);
     for (let p = 0; p < 4; p++) {
       const b = playerPtr + p * 12;
-      const active = heap[b + 8] > 0.5;
-      const alive = heap[b + 2];
-      if (!active || alive <= 0) continue;
+      if (heap[b + 8] <= 0.5 || heap[b + 2] <= 0) continue;
       const isAI = heap[b + 7] > 0.5;
       const rgb = FACTION_COLORS[p].rgb;
       gl.uniform2f(this.locRing.center, heap[b + 0], heap[b + 1]);
       gl.uniform1f(this.locRing.radius, isAI ? 24.0 : 32.0);
       gl.uniform3f(this.locRing.color, rgb[0], rgb[1], rgb[2]);
-      gl.uniform1f(this.locRing.intensity, isAI ? 0.65 : 1.0);
+      gl.uniform1f(this.locRing.intensity, isAI ? 0.68 : 1.0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
 

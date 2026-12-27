@@ -7,6 +7,7 @@ const ARENAS = [
   { id: 2, name: 'Pillar Field', desc: 'Staggered basalt columns for fluid weaving' },
   { id: 3, name: 'Shattered Bridge', desc: 'Angled walls & twin flanking corridors' },
   { id: 4, name: 'Sun Crucible', desc: 'Sunken temple cauldron for 4P / 2v2 chaos' },
+  { id: 5, name: 'Obsidian Spire', desc: 'Diamond citadel & 4 monolith anvil walls' },
 ];
 
 const MODE_LABELS = ['1v1 Duel', '3P FFA', '4P FFA', '2v2 Teams'];
@@ -19,6 +20,25 @@ const MP_CONTROL_LABELS = [
   'I J K L',
 ];
 
+function loadSpStats() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('sandstorm3d_stats') || '{}');
+    return {
+      wins: Number(raw.wins || 0),
+      streak: Number(raw.streak || 0),
+      bestStreak: Number(raw.bestStreak || 0),
+    };
+  } catch {
+    return { wins: 0, streak: 0, bestStreak: 0 };
+  }
+}
+
+function saveSpStats(s) {
+  try {
+    localStorage.setItem('sandstorm3d_stats', JSON.stringify(s));
+  } catch {}
+}
+
 // App state
 const state = {
   screen: 'menu', // 'menu' | 'playing' | 'paused' | 'gameover'
@@ -27,16 +47,24 @@ const state = {
   mapId: 0,
   difficulty: 1,
   timeLimit: 180,
-  mpHuman: [true, true, false, false], // default 2 humans in MP
+  mpHuman: [true, true, false, false],
   clearedArenas: new Set(JSON.parse(localStorage.getItem('sandstorm3d_cleared') || '[]')),
+  spStats: loadSpStats(),
+  mpSession: { players: [0, 0, 0, 0], teams: [0, 0], matches: 0 },
   fps: 60,
   encircleBannerTimer: 0,
+  encircleBannerAnvil: false,
 };
 
 let wasm = null;
 let wasmMem = null;
 let renderer = null;
 let audio = new SandstormAudio();
+
+// Cached HUD DOM nodes (no innerHTML churn!)
+let hudOrder = [];
+let hudBarNodes = [];
+let hudChipNodes = [];
 
 // Input state
 const keys = new Set();
@@ -58,6 +86,9 @@ const mpSlotsEl = document.getElementById('mp-slots');
 const hudModeLabel = document.getElementById('hud-mode-label');
 const hudTimer = document.getElementById('hud-timer');
 const hudFps = document.getElementById('hud-fps');
+const teamTotalsRow = document.getElementById('team-totals-row');
+const teamSunTotalEl = document.getElementById('team-sun-total');
+const teamOasisTotalEl = document.getElementById('team-oasis-total');
 const sandBarTrack = document.getElementById('sand-bar-track');
 const factionChips = document.getElementById('faction-chips');
 const hudControls = document.getElementById('hud-controls');
@@ -68,14 +99,35 @@ function numPlayersForMode(mode) {
 }
 
 function getHumanMask() {
-  if (state.screen === 'menu') return 0; // All AI attract mode
-  if (state.tab === 'sp') return 1; // P1 human, rest AI
+  if (state.screen === 'menu') return 0;
+  if (state.tab === 'sp') return 1;
   let mask = 0;
   const n = numPlayersForMode(state.mode);
   for (let i = 0; i < n; i++) {
     if (state.mpHuman[i]) mask |= (1 << i);
   }
   return mask;
+}
+
+function updateStatsStrips() {
+  document.getElementById('sp-wins-val').textContent = String(state.spStats.wins);
+  document.getElementById('sp-streak-val').textContent = String(state.spStats.streak);
+  document.getElementById('sp-best-val').textContent = String(state.spStats.bestStreak);
+  document.getElementById('sp-cleared-val').textContent = `${state.clearedArenas.size} / ${ARENAS.length} Arenas Cleared`;
+
+  const mpSum = document.getElementById('mp-session-summary');
+  if (state.mpSession.matches === 0) {
+    mpSum.textContent = 'MP Session: Ready — pick your players & launch!';
+  } else if (state.mode === 3) {
+    mpSum.innerHTML = `MP Session (${state.mpSession.matches}): <strong style="color:${FACTION_HEX[0]}">Team Sun ${state.mpSession.teams[0]}</strong> — <strong style="color:${FACTION_HEX[1]}">Team Oasis ${state.mpSession.teams[1]}</strong>`;
+  } else {
+    const n = numPlayersForMode(state.mode);
+    const parts = [];
+    for (let i = 0; i < n; i++) {
+      parts.push(`<strong style="color:${FACTION_HEX[i]}">P${i + 1}: ${state.mpSession.players[i]}</strong>`);
+    }
+    mpSum.innerHTML = `MP Session (${state.mpSession.matches}): ${parts.join(' · ')}`;
+  }
 }
 
 function renderArenaCards() {
@@ -114,7 +166,6 @@ function renderMpSlots() {
     `;
     slot.querySelector('button').addEventListener('click', () => {
       state.mpHuman[i] = !state.mpHuman[i];
-      // Ensure at least 1 human in MP
       let anyH = false;
       for (let k = 0; k < n; k++) if (state.mpHuman[k]) anyH = true;
       if (!anyH) state.mpHuman[0] = true;
@@ -122,6 +173,7 @@ function renderMpSlots() {
     });
     mpSlotsEl.appendChild(slot);
   }
+  updateStatsStrips();
 }
 
 function syncArenaToRenderer() {
@@ -138,6 +190,51 @@ function startAttractMatch() {
   syncArenaToRenderer();
 }
 
+// Build HUD bar & chip nodes once per match (Team Sun grouped left, Team Oasis grouped right in 2v2!)
+function buildHudNodes() {
+  const n = numPlayersForMode(state.mode);
+  // Group Team Sun (P0, P2) left and Team Oasis (P1, P3) right in 2v2!
+  hudOrder = state.mode === 3 ? [0, 2, 1, 3] : Array.from({ length: n }, (_, i) => i);
+
+  teamTotalsRow.classList.toggle('hidden', state.mode !== 3);
+  sandBarTrack.innerHTML = '';
+  factionChips.innerHTML = '';
+  hudBarNodes = [];
+  hudChipNodes = [];
+
+  const mask = getHumanMask();
+  for (const id of hudOrder) {
+    const seg = document.createElement('div');
+    seg.className = 'sand-bar-seg';
+    seg.style.background = FACTION_HEX[id];
+    seg.style.width = `${(100 / hudOrder.length).toFixed(1)}%`;
+    sandBarTrack.appendChild(seg);
+    hudBarNodes.push(seg);
+
+    const isAI = (mask & (1 << id)) === 0;
+    const roleTag = isAI ? 'AI' : `P${id + 1}`;
+    const teamTag = state.mode === 3 ? (id === 0 || id === 2 ? ' [SUN]' : ' [OASIS]') : '';
+
+    const chip = document.createElement('div');
+    chip.className = 'faction-chip';
+    const dot = document.createElement('span');
+    dot.className = 'dot';
+    dot.style.background = FACTION_HEX[id];
+    const lbl = document.createElement('span');
+    lbl.textContent = `${roleTag}${teamTag}`;
+    const countSpan = document.createElement('span');
+    countSpan.style.color = 'var(--text)';
+    countSpan.style.fontVariantNumeric = 'tabular-nums';
+    const pctSpan = document.createElement('span');
+    pctSpan.style.color = 'var(--muted)';
+    pctSpan.style.fontSize = '11px';
+
+    chip.append(dot, lbl, countSpan, pctSpan);
+    factionChips.appendChild(chip);
+    hudChipNodes.push({ chip, countSpan, pctSpan });
+  }
+}
+
 function startMatch() {
   if (!wasm) return;
   audio.unlock();
@@ -148,6 +245,7 @@ function startMatch() {
   const seed = (Date.now() & 0xFFFFFFFF) >>> 0;
   wasm.init_match(state.mode, state.mapId, state.difficulty, mask, state.timeLimit, seed);
   syncArenaToRenderer();
+  buildHudNodes();
 
   menuOverlay.classList.add('hidden');
   pauseOverlay.classList.add('hidden');
@@ -159,7 +257,6 @@ function startMatch() {
   const subStr = state.tab === 'mp' ? 'Local MP' : ['Casual AI', 'Tactical AI', 'Ruthless AI'][state.difficulty];
   hudModeLabel.textContent = `${modeStr} · ${arenaStr} · ${subStr}`;
 
-  // Build active controls hint
   const n = numPlayersForMode(state.mode);
   const parts = [];
   for (let i = 0; i < n; i++) {
@@ -189,6 +286,7 @@ function returnToMenu() {
   resultsOverlay.classList.add('hidden');
   menuOverlay.classList.remove('hidden');
   renderArenaCards();
+  updateStatsStrips();
   startAttractMatch();
 }
 
@@ -205,6 +303,7 @@ function getWasmData() {
   const pCount = wasm.get_particle_count();
   const sCount = wasm.get_spark_count();
   const rCount = wasm.get_ring_count();
+  const tCount = wasm.get_trail_count();
   return {
     particleCount: pCount,
     particles: new Float32Array(buf, wasm.get_particle_ptr(), pCount * 8),
@@ -212,7 +311,9 @@ function getWasmData() {
     sparks: new Float32Array(buf, wasm.get_spark_ptr(), sCount * 8),
     ringCount: rCount,
     rings: new Float32Array(buf, wasm.get_ring_ptr(), rCount * 8),
-    playerInfo: new Float32Array(buf, wasm.get_player_info_ptr(), 4 * 12),
+    trailCount: tCount,
+    trails: new Float32Array(buf, wasm.get_trail_ptr(), tCount * 8),
+    playerInfo: new Float32Array(buf, wasm.get_player_info_ptr(), 4 * 16),
     shake: wasm.get_frame_shake(),
   };
 }
@@ -224,41 +325,45 @@ function updateHud(data) {
   hudFps.textContent = `${Math.round(state.fps)} FPS`;
 
   let totalSand = 0;
-  const activePlayers = [];
-  for (let i = 0; i < 4; i++) {
-    const b = i * 12;
-    if (pInfo[b] < 0.5) continue;
-    const sand = Math.round(pInfo[b + 5]);
+  let teamSun = 0;
+  let teamOasis = 0;
+  for (const id of hudOrder) {
+    const sand = Math.round(pInfo[id * 16 + 5]);
     totalSand += sand;
-    activePlayers.push({
-      id: i,
-      team: Math.round(pInfo[b + 1]),
-      isAI: pInfo[b + 2] > 0.5,
-      sand,
-      alive: pInfo[b + 10] > 0.5,
-      encircledNow: Math.round(pInfo[b + 11]),
-    });
+    if (state.mode === 3) {
+      if (id === 0 || id === 2) teamSun += sand;
+      else teamOasis += sand;
+    }
   }
 
-  sandBarTrack.innerHTML = activePlayers.map((p) => {
-    const pct = totalSand > 0 ? (p.sand / totalSand) * 100 : 0;
-    return `<div class="sand-bar-seg" style="width:${pct.toFixed(1)}%;background:${FACTION_HEX[p.id]}"></div>`;
-  }).join('');
+  if (state.mode === 3) {
+    const sunPct = totalSand > 0 ? Math.round((teamSun / totalSand) * 100) : 0;
+    const oasisPct = totalSand > 0 ? 100 - sunPct : 0;
+    teamSunTotalEl.textContent = `TEAM SUN · ${teamSun} (${sunPct}%)`;
+    teamOasisTotalEl.textContent = `TEAM OASIS · ${teamOasis} (${oasisPct}%)`;
+  }
 
-  factionChips.innerHTML = activePlayers.map((p) => {
-    const pct = totalSand > 0 ? Math.round((p.sand / totalSand) * 100) : 0;
-    const teamTag = state.mode === 3 ? (p.team === 0 ? ' [SUN]' : ' [OASIS]') : '';
-    const roleTag = p.isAI ? 'AI' : `P${p.id + 1}`;
-    const cls = `faction-chip${!p.alive ? ' dead' : ''}${p.encircledNow > 12 ? ' encircled-warn' : ''}`;
-    return `<div class="${cls}">
-      <span class="dot" style="background:${FACTION_HEX[p.id]}"></span>
-      <span>${roleTag}${teamTag}</span>
-      <span style="color:var(--text);font-variant-numeric:tabular-nums;">${p.sand}</span>
-      <span style="color:var(--muted);font-size:11px;">(${pct}%)</span>
-    </div>`;
-  }).join('');
+  for (let idx = 0; idx < hudOrder.length; idx++) {
+    const id = hudOrder[idx];
+    const b = id * 16;
+    const sand = Math.round(pInfo[b + 5]);
+    const alive = pInfo[b + 10] > 0.5;
+    const encircledNow = Math.round(pInfo[b + 11]);
+    const pct = totalSand > 0 ? (sand / totalSand) * 100 : 0;
+
+    hudBarNodes[idx].style.width = `${pct.toFixed(1)}%`;
+    const node = hudChipNodes[idx];
+    node.countSpan.textContent = String(sand);
+    node.pctSpan.textContent = `(${Math.round(pct)}%)`;
+    node.chip.classList.toggle('dead', !alive);
+    node.chip.classList.toggle('encircled-warn', encircledNow > 12);
+  }
 
   if (state.encircleBannerTimer > 0) {
+    encircleBanner.textContent = state.encircleBannerAnvil
+      ? '⚡ MONOLITH ANVIL CRUSH! ×6 ⚡'
+      : '⚡ ENCIRCLEMENT CRUSH! ×6 ⚡';
+    encircleBanner.classList.toggle('anvil', state.encircleBannerAnvil);
     encircleBanner.classList.add('show');
   } else {
     encircleBanner.classList.remove('show');
@@ -295,11 +400,38 @@ function showResults(data) {
     }
   }
 
-  if (state.tab === 'sp' && isHumanWin) {
-    state.clearedArenas.add(state.mapId);
-    try {
-      localStorage.setItem('sandstorm3d_cleared', JSON.stringify([...state.clearedArenas]));
-    } catch {}
+  // Update persistent SP stats or MP session scoreboard
+  const strip = document.getElementById('results-session-strip');
+  if (state.tab === 'sp') {
+    if (isHumanWin) {
+      state.clearedArenas.add(state.mapId);
+      state.spStats.wins += 1;
+      state.spStats.streak += 1;
+      if (state.spStats.streak > state.spStats.bestStreak) {
+        state.spStats.bestStreak = state.spStats.streak;
+      }
+      try {
+        localStorage.setItem('sandstorm3d_cleared', JSON.stringify([...state.clearedArenas]));
+      } catch {}
+    } else {
+      state.spStats.streak = 0;
+    }
+    saveSpStats(state.spStats);
+    strip.innerHTML = `<span>SP Wins: <strong>${state.spStats.wins}</strong> · Win Streak: <strong>${state.spStats.streak}</strong> (Best <strong>${state.spStats.bestStreak}</strong>)</span><span>${state.clearedArenas.size}/${ARENAS.length} Arenas Cleared</span>`;
+  } else {
+    state.mpSession.matches += 1;
+    if (state.mode === 3 && (winnerId === 0 || winnerId === 1)) {
+      state.mpSession.teams[winnerId] += 1;
+      strip.innerHTML = `<span>MP Session (${state.mpSession.matches} Matches): <strong style="color:${FACTION_HEX[0]}">Team Sun ${state.mpSession.teams[0]}</strong> — <strong style="color:${FACTION_HEX[1]}">Team Oasis ${state.mpSession.teams[1]}</strong></span>`;
+    } else {
+      if (winnerId >= 0 && winnerId < 4) state.mpSession.players[winnerId] += 1;
+      const n = numPlayersForMode(state.mode);
+      const parts = [];
+      for (let i = 0; i < n; i++) {
+        parts.push(`<strong style="color:${FACTION_HEX[i]}">P${i + 1}: ${state.mpSession.players[i]}</strong>`);
+      }
+      strip.innerHTML = `<span>MP Session Scoreboard (${state.mpSession.matches}): ${parts.join(' · ')}</span>`;
+    }
   }
 
   audio.playVictory(isHumanWin);
@@ -311,17 +443,20 @@ function showResults(data) {
 
   const tbody = document.getElementById('results-tbody');
   tbody.innerHTML = '';
-  for (let i = 0; i < 4; i++) {
-    const b = i * 12;
+  for (const i of hudOrder) {
+    const b = i * 16;
     if (pInfo[b] < 0.5) continue;
     const isAI = pInfo[b + 2] > 0.5;
     const teamTag = state.mode === 3 ? (pInfo[b + 1] < 0.5 ? ' (Sun)' : ' (Oasis)') : '';
+    const encKills = Math.round(pInfo[b + 8]);
+    const pinKills = Math.round(pInfo[b + 12]);
+    const pinNote = pinKills > 0 ? ` <span style="color:var(--muted);font-size:10px;">(${pinKills} pin)</span>` : '';
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td><span class="dot" style="display:inline-block;margin-right:6px;background:${FACTION_HEX[i]}"></span><strong>${FACTION_NAMES[i]}</strong>${teamTag}</td>
       <td>${isAI ? 'AI' : `Human P${i + 1}`}</td>
       <td>${Math.round(pInfo[b + 5])}</td>
-      <td class="enc-stat">${Math.round(pInfo[b + 8])}</td>
+      <td class="enc-stat">${encKills}${pinNote}</td>
       <td>${Math.round(pInfo[b + 7])}</td>
       <td>${pInfo[b + 9].toFixed(1)}m</td>
     `;
@@ -335,7 +470,6 @@ function handleHumanInputs(dt) {
   if (state.screen !== 'playing') return;
   const mask = getHumanMask();
 
-  // P1 Mouse raycast onto arena floor y = 0
   if ((mask & 1) !== 0 && mouseActive) {
     const hit = renderer.screenToFloor(mouseClientX, mouseClientY);
     if (hit) {
@@ -343,7 +477,6 @@ function handleHumanInputs(dt) {
     }
   }
 
-  // Keyboard cursor movement (aligned with camera yaw!)
   const moveSpd = 52.0 * dt;
   const cosY = Math.cos(renderer.camYaw);
   const sinY = Math.sin(renderer.camYaw);
@@ -363,14 +496,10 @@ function handleHumanInputs(dt) {
     wasm.move_cursor_delta(playerIdx, wx, wz);
   };
 
-  // P2: Arrow keys
   applyKeyCursor(1, 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight');
-  // P3: WASD
   applyKeyCursor(2, 'KeyW', 'KeyS', 'KeyA', 'KeyD');
-  // P4: IJKL
   applyKeyCursor(3, 'KeyI', 'KeyK', 'KeyJ', 'KeyL');
 
-  // Camera orbit keys Q / E
   if (keys.has('KeyQ')) renderer.orbitCamera(-1.4 * dt, 0);
   if (keys.has('KeyE')) renderer.orbitCamera(1.4 * dt, 0);
 }
@@ -379,6 +508,7 @@ function handleHumanInputs(dt) {
 function setupUI() {
   renderArenaCards();
   renderMpSlots();
+  updateStatsStrips();
 
   document.getElementById('tab-sp').addEventListener('click', () => {
     state.tab = 'sp';
@@ -386,6 +516,7 @@ function setupUI() {
     document.getElementById('tab-mp').classList.remove('active');
     document.getElementById('sp-options').style.display = '';
     document.getElementById('mp-options').style.display = 'none';
+    updateStatsStrips();
   });
 
   document.getElementById('tab-mp').addEventListener('click', () => {
@@ -395,6 +526,11 @@ function setupUI() {
     document.getElementById('sp-options').style.display = 'none';
     document.getElementById('mp-options').style.display = '';
     renderMpSlots();
+  });
+
+  document.getElementById('btn-reset-mp').addEventListener('click', () => {
+    state.mpSession = { players: [0, 0, 0, 0], teams: [0, 0], matches: 0 };
+    updateStatsStrips();
   });
 
   document.querySelectorAll('#mode-pills .opt-btn').forEach((btn) => {
@@ -450,7 +586,6 @@ function setupUI() {
     document.getElementById('btn-mute').textContent = m ? 'SFX: Off' : 'SFX: On';
   });
 
-  // Mouse & Camera input
   canvas.addEventListener('mousemove', (e) => {
     mouseClientX = e.clientX;
     mouseClientY = e.clientY;
@@ -514,10 +649,9 @@ function setupUI() {
   window.addEventListener('resize', () => renderer.resize());
 }
 
-// === Automated Playtest & Video Capture Hook ===
 function installDebugHook() {
   window.__SAND_SWARM__ = {
-    version: 'v3-r1',
+    version: 'v3-r2',
     get mode() {
       return `${state.tab === 'mp' ? 'mp-' : ''}${MODE_KEYS[state.mode]}`;
     },
@@ -526,10 +660,10 @@ function installDebugHook() {
     },
     get sandCounts() {
       if (!wasm) return [];
-      const pInfo = new Float32Array(wasmMem.buffer, wasm.get_player_info_ptr(), 4 * 12);
+      const pInfo = new Float32Array(wasmMem.buffer, wasm.get_player_info_ptr(), 4 * 16);
       const out = [];
       for (let i = 0; i < 4; i++) {
-        if (pInfo[i * 12] > 0.5) out.push(Math.round(pInfo[i * 12 + 5]));
+        if (pInfo[i * 16] > 0.5) out.push(Math.round(pInfo[i * 16 + 5]));
       }
       return out;
     },
@@ -554,7 +688,6 @@ function installDebugHook() {
   };
 }
 
-// === Main Loop ===
 async function boot() {
   renderer = new SandstormRenderer(canvas);
   setupUI();
@@ -581,7 +714,6 @@ async function boot() {
     }
 
     if (state.screen === 'menu') {
-      // Gentle cinematic orbit during attract mode
       renderer.targetYaw = Math.sin(now * 0.00022) * 0.45;
       wasm.step(dt);
       if (wasm.get_match_state() !== 0) {
@@ -594,11 +726,13 @@ async function boot() {
 
       const clashK = wasm.get_frame_clash_kills();
       const encK = wasm.get_frame_encircle_kills();
+      const pinK = wasm.get_frame_wall_pin_kills();
       const avgSpd = wasm.get_frame_avg_speed();
       audio.update(avgSpd, clashK, encK, true);
 
       if (encK >= 2) {
         state.encircleBannerTimer = 1.1;
+        state.encircleBannerAnvil = pinK > 0;
       } else if (state.encircleBannerTimer > 0) {
         state.encircleBannerTimer = Math.max(0, state.encircleBannerTimer - dt);
       }
@@ -609,7 +743,6 @@ async function boot() {
         showResults(data);
       }
     } else if (state.screen === 'gameover') {
-      // Keep sparks & rings animating cleanly
       wasm.step(dt);
       audio.update(0, 0, 0, false);
     } else {

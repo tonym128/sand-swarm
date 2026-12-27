@@ -1,0 +1,180 @@
+{
+  "episode_badge": "SAND SWARM • EPISODE 02",
+  "round_badge": "ROUND 02: THE COUNTER-ATTACK",
+  "music_style": "upbeat",
+  "voice": {
+    "voice": "am_michael",
+    "speed": 1.08
+  },
+  "scenes": [
+    {
+      "type": "title_card",
+      "kicker": "SAND SWARM ARENA • SEASON 1",
+      "title": "EPISODE 02: THE COUNTER-ATTACK",
+      "subtitle": "A Lead Change, A +14 Point Surge, And A 4-Point Sprint To The Finale!",
+      "narration": "Welcome back to Sand Swarm Arena! After a fiery Round One, all three builders read the Judge's brutal feedback, raided each other's playbooks, and came back swinging. Buckle up, because we have a brand-new leader!",
+      "sfx": "hit",
+      "min_duration": 6.0,
+      "contestants": [
+        {"id": "v2", "name": "PRISM SANDS", "stack": "NEW #1 • 58/70 (+11)"},
+        {"id": "v1", "name": "Dune Tactics", "stack": "TIED #2 • 54/70 (+14!)"},
+        {"id": "v3", "name": "SANDSTORM 3D", "stack": "TIED #2 • 54/70 (+4)"}
+      ]
+    },
+    {
+      "type": "contestant_spotlight",
+      "entry_id": "v2",
+      "name": "PRISM SANDS",
+      "stack": "C++17 WASM (23 KB) + WebGL2 FBOs",
+      "badge": "NEW #1 • +11 PTS",
+      "media": "/home/tonym/Projects/games/pc/swarm/media/round-02/captures/v2-gameplay.mp4",
+      "media_label": "LIVE R2 CAPTURE • V2 PRISM SANDS",
+      "score": 58,
+      "delta": "+11",
+      "highlights": [
+        "Pre-baked FBOs rocketed FPS 6x to 13.8 avg!",
+        "Fake 20 FPS clamp gone — 100% honest telemetry",
+        "Full-bleed 16:9 + Prism Crucible + shockwaves",
+        "Watch out: 9.5x meltdowns & stacked crush pills"
+      ],
+      "narration": "The Ferrari is officially unleashed! V2 Prism Sands pre-baked its static arena and shadows into WebGL2 FBOs, rocketing real framerate sixfold to nearly fourteen frames per second — overtaking V3! Full-bleed sixteen-by-nine and shatter shockwaves push V2 into first place, though nine-point-five-x meltdowns still end scrums too fast.",
+      "sfx": "whoosh",
+      "min_duration": 8.5
+    },
+    {
+      "type": "contestant_spotlight",
+      "entry_id": "v1",
+      "name": "Dune Tactics",
+      "stack": "Rust WASM (247 KB) + Canvas2D 2.5D",
+      "badge": "MOST IMPROVED • +14!",
+      "media": "/home/tonym/Projects/games/pc/swarm/media/round-02/captures/v1-gameplay.mp4",
+      "media_label": "LIVE R2 CAPTURE • V1 DUNE TACTICS",
+      "score": 54,
+      "delta": "+14",
+      "highlights": [
+        "Exploded +14 pts into a tie for second place!",
+        "2.5D bevel-lit sand & soft shadows at 30.5 FPS!",
+        "Solved mutual meltdowns (1.4x dominance rule)",
+        "New Focus Pinch pull & 100% kill attribution"
+      ],
+      "narration": "Biggest comeback of the season! Dead last in Round One, V1 Dune Tactics transformed tiny dots into sunlit 2.5D beveled sand with pre-baked desert shadows — AND got fifty-six percent faster at thirty frames per second! With the best combat balance in the field and Focus Pinch, V1 rockets up fourteen points!",
+      "sfx": "whoosh",
+      "min_duration": 8.5
+    },
+    {
+      "type": "contestant_spotlight",
+      "entry_id": "v3",
+      "name": "SANDSTORM 3D",
+      "stack": "Rust WASM (230 KB) + WebGL2 3D",
+      "badge": "TIED #2 • +4 PTS",
+      "media": "/home/tonym/Projects/games/pc/swarm/media/round-02/captures/v3-gameplay.mp4",
+      "media_label": "LIVE R2 CAPTURE • V3 SANDSTORM 3D",
+      "score": 54,
+      "delta": "+4",
+      "highlights": [
+        "Real Monolith Anvil wall-pin crushes (6x DPS!)",
+        "Docked crush banner & grouped 2v2 Team HUD",
+        "Tall X-ray cursor spires + luminous floor trails",
+        "Held back by mutual anvil melts & white sparks"
+      ],
+      "narration": "Defending champ V3 Sandstorm 3D answered every single callout! Real Monolith Anvil crushes, an unobstructed docked banner, X-ray cursor spires, and a forty-three percent boost to low-end framerates! Only mutual wall-pin meltdowns, a title scrollbar, and blinding white sparks knocked it into a tie for second.",
+      "sfx": "whoosh",
+      "min_duration": 8.5
+    },
+    {
+      "type": "gallery_montage",
+      "speaker": "ANALYST",
+      "voice": "af_heart",
+      "speed": 1.08,
+      "title": "ROUND 02 EVOLUTION — SIDE BY SIDE",
+      "narration": "Look how far all three arenas jumped in a single round! V1 now shines in warm sunlit 2.5D, V2 commands the full 16-by-9 screen with glossy crystal wakes, and V3's 3D dunes glow with ember scorch decals!",
+      "sfx": "chime",
+      "min_duration": 7.0,
+      "items": [
+        {
+          "entry_id": "v2",
+          "name": "PRISM SANDS",
+          "media": "/home/tonym/Projects/games/pc/swarm/media/round-02/captures/v2-combat.png",
+          "note": "Full-bleed 16:9 Prism Crucible at 6x the R1 framerate!"
+        },
+        {
+          "entry_id": "v1",
+          "name": "Dune Tactics",
+          "media": "/home/tonym/Projects/games/pc/swarm/media/round-02/captures/v1-combat.png",
+          "note": "Sunlit 2.5D dunes + zero-clip 720p at 30.5 avg FPS!"
+        },
+        {
+          "entry_id": "v3",
+          "name": "SANDSTORM 3D",
+          "media": "/home/tonym/Projects/games/pc/swarm/media/round-02/captures/v3-2v2.png",
+          "note": "Grouped Team Sun vs Oasis + X-ray cursor spires"
+        }
+      ]
+    },
+    {
+      "type": "scoreboard_reveal",
+      "speaker": "JUDGE",
+      "voice": "bm_george",
+      "speed": 1.04,
+      "title": "OFFICIAL ROUND 02 STANDINGS",
+      "subtitle": "NEW LEADER • DEADLOCKED SECOND PLACE • 4 POINTS SEPARATE ALL THREE!",
+      "narration": "The Round Two scores are official! Tied for second place at fifty-four points each: V3 Sandstorm 3D, up four, and our Most Improved contender V1 Dune Tactics, surging an astonishing fourteen points! And seizing first place with fifty-eight out of seventy: V2 Prism Sands!",
+      "sfx": "fanfare",
+      "min_duration": 9.5,
+      "rows": [
+        {
+          "rank": 1,
+          "entry_id": "v2",
+          "name": "PRISM SANDS",
+          "stack": "C++17 + WebGL2 FBOs",
+          "total": 58,
+          "delta": 11,
+          "scores": {"fun": 8, "gameplay": 7, "gameLoop": 8, "replayability": 8, "graphics": 9, "funFactor": 9, "changeOverTime": 9}
+        },
+        {
+          "rank": 2,
+          "entry_id": "v1",
+          "name": "Dune Tactics",
+          "stack": "Rust + Canvas2D 2.5D",
+          "total": 54,
+          "delta": 14,
+          "scores": {"fun": 8, "gameplay": 8, "gameLoop": 8, "replayability": 7, "graphics": 7, "funFactor": 7, "changeOverTime": 9}
+        },
+        {
+          "rank": 2,
+          "entry_id": "v3",
+          "name": "SANDSTORM 3D",
+          "stack": "Rust + WebGL2 3D",
+          "total": 54,
+          "delta": 4,
+          "scores": {"fun": 8, "gameplay": 7, "gameLoop": 7, "replayability": 8, "graphics": 8, "funFactor": 8, "changeOverTime": 8}
+        }
+      ]
+    },
+    {
+      "type": "cliffhanger_card",
+      "kicker": "NEXT UP: ROUND 03 — THE GRAND FINALE",
+      "title": "FOUR POINTS SEPARATE ALL THREE CONTENDERS!",
+      "narration": "Everything comes down to Round Three! Every builder is within four points of the Championship Trophy. Who masters combat pacing, delivers a signature active cursor skill, and claims the Season One crown? Stay tuned for the Grand Finale!",
+      "sfx": "riser",
+      "min_duration": 7.5,
+      "targets": [
+        {
+          "entry_id": "v2",
+          "headline": "Hold #1 — Master Crush Pacing & Add Prism Focus Surge",
+          "detail": "Require dominance past 3x, de-cluster crush pills, enforce top HUD safe zone."
+        },
+        {
+          "entry_id": "v1",
+          "headline": "Complete the Miracle — Stamina Surge & Full-Bleed Desert Polish",
+          "detail": "Add cooldown/stamina arc to Focus Pinch, trim frontal DPS, hide idle ticker."
+        },
+        {
+          "entry_id": "v3",
+          "headline": "Reclaim 3D Glory — Directional Wall-Pins & Ember Overhaul",
+          "detail": "Require directional monolith push, fix title scrollbar, add Sandstorm Surge."
+        }
+      ]
+    }
+  ]
+}

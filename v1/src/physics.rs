@@ -1,13 +1,13 @@
 use crate::maps::{Obstacle, ARENA_H, ARENA_W};
 
 pub const MAX_PARTICLES: usize = 4800;
-pub const MAX_SPARKS: usize = 512;
+pub const MAX_SPARKS: usize = 640;
 pub const GRID_W: usize = 96;
 pub const GRID_H: usize = 60;
 pub const NUM_CELLS: usize = GRID_W * GRID_H;
 pub const CELL_SIZE: f32 = 10.0;
 pub const INV_CELL: f32 = 1.0 / CELL_SIZE;
-pub const GRAIN_RADIUS: f32 = 3.1;
+pub const GRAIN_RADIUS: f32 = 3.2;
 pub const MAX_HOTSPOTS: usize = 8;
 
 #[derive(Clone, Copy)]
@@ -70,6 +70,10 @@ pub struct SpatialGrid {
     pub next: [i32; MAX_PARTICLES],
     // Per-cell team grain counts for O(1) 8-directional encirclement detection
     pub cell_team_count: [[u16; 4]; NUM_CELLS],
+    // Per-cell owner grain counts so ALL inner encirclement kills credit the surrounding player!
+    pub cell_owner_count: [[u16; 4]; NUM_CELLS],
+    // Total density per cell for 2.5D sunlit dune height shading
+    pub cell_total: [u16; NUM_CELLS],
     // Precomputed static obstacle occupancy for wall-pinning detection
     pub cell_wall: [u8; NUM_CELLS],
 }
@@ -80,6 +84,8 @@ impl SpatialGrid {
             head: [-1; NUM_CELLS],
             next: [-1; MAX_PARTICLES],
             cell_team_count: [[0; 4]; NUM_CELLS],
+            cell_owner_count: [[0; 4]; NUM_CELLS],
+            cell_total: [0; NUM_CELLS],
             cell_wall: [0; NUM_CELLS],
         }
     }
@@ -109,6 +115,10 @@ impl SpatialGrid {
         for c in &mut self.cell_team_count {
             *c = [0; 4];
         }
+        for c in &mut self.cell_owner_count {
+            *c = [0; 4];
+        }
+        self.cell_total.fill(0);
         for i in 0..count {
             let p = &particles[i];
             if p.alive == 0 {
@@ -120,6 +130,8 @@ impl SpatialGrid {
             self.next[i] = self.head[cell];
             self.head[cell] = i as i32;
             self.cell_team_count[cell][(p.team & 3) as usize] += 1;
+            self.cell_owner_count[cell][(p.owner & 3) as usize] += 1;
+            self.cell_total[cell] += 1;
         }
     }
 }
@@ -153,6 +165,8 @@ pub fn step_physics_and_combat(
     particles: &mut [Particle],
     particle_count: usize,
     cursors: &[(f32, f32); 4],
+    focus_mask: u32,
+    teams: &[u8; 4],
     obstacles: &[Obstacle],
     grid: &mut SpatialGrid,
     sparks: &mut [Spark; MAX_SPARKS],
@@ -165,28 +179,30 @@ pub fn step_physics_and_combat(
     // 1. Rebuild spatial hash grid
     grid.rebuild(particles, particle_count);
 
-    // 2. Direct cursor attraction (NO pathfinding!) + damping
-    let pull_accel: f32 = 590.0;
-    let drag = (1.0 - 2.9 * dt).max(0.5);
+    // 2. Direct cursor attraction (NO pathfinding!) + optional tactical focus pinch
+    let base_pull: f32 = 595.0;
+    let drag = (1.0 - 2.85 * dt).max(0.5);
 
     for i in 0..particle_count {
         let p = &mut particles[i];
         if p.alive == 0 {
             continue;
         }
-        let (cx, cy) = cursors[(p.owner & 3) as usize];
+        let owner = (p.owner & 3) as usize;
+        let (cx, cy) = cursors[owner];
+        let focused = (focus_mask & (1 << owner)) != 0;
+        let pull_accel = if focused { base_pull * 1.32 } else { base_pull };
         let dx = cx - p.x;
         let dy = cy - p.y;
         let dist2 = dx * dx + dy * dy;
         if dist2 > 4.0 {
             let dist = dist2.sqrt();
-            // Smooth taper near cursor so sand forms a cohesive dense dune rather than jittering
-            let strength = if dist < 24.0 {
-                0.28 + 0.72 * (dist / 24.0)
+            let taper = if focused { 16.0 } else { 24.0 };
+            let strength = if dist < taper {
+                0.30 + 0.70 * (dist / taper)
             } else {
                 1.0
             };
-            // Subtle per-grain mass/friction variation for natural granular shear & spilling
             let mass_mod = 0.90 + (p.grain_var as f32) * (0.20 / 255.0);
             let a = (pull_accel * strength * mass_mod) / dist;
             p.vx += dx * a * dt;
@@ -203,14 +219,10 @@ pub fn step_physics_and_combat(
     let combat_dist = GRAIN_RADIUS * 2.75;
     let combat_dist2 = combat_dist * combat_dist;
 
-    // Temporary damage & force buffers (stack/local arrays are fast; MAX_PARTICLES = 4800 -> ~38KB)
-    // To keep stack lean in WASM, compute forces directly on i (symmetric check across 3x3 cells)
-    // and store damage in a small local array.
     let mut dmg_acc = [0.0f32; MAX_PARTICLES];
     let mut enc_acc = [0.0f32; MAX_PARTICLES];
     let mut killer_hint = [255u8; MAX_PARTICLES];
 
-    // 8 compass directions for encirclement sampling (in grid cells)
     const DIRS: [(i32, i32); 8] = [
         (1, 0),
         (1, 1),
@@ -222,7 +234,6 @@ pub fn step_physics_and_combat(
         (1, -1),
     ];
 
-    // Accumulate hotspot centroids per team (4 teams max)
     let mut hs_sx = [0.0f32; 4];
     let mut hs_sy = [0.0f32; 4];
     let mut hs_int = [0.0f32; 4];
@@ -241,7 +252,6 @@ pub fn step_physics_and_combat(
         let mut direct_contacts = 0u32;
         let mut last_enemy_owner = 255u8;
 
-        // 3x3 neighborhood scan for grain-grain physics & direct contact
         let y0 = (cy - 1).max(0);
         let y1 = (cy + 1).min((GRID_H - 1) as i32);
         let x0 = (cx - 1).max(0);
@@ -283,12 +293,10 @@ pub fn step_physics_and_combat(
                             let d = d2.sqrt();
                             (dx / d, dy / d, min_dist - d)
                         } else {
-                            // Deterministic tiny nudge to break exact overlap
                             let ang = ((i.wrapping_mul(37) ^ ju.wrapping_mul(17)) & 63) as f32 * 0.1;
                             (ang.cos(), ang.sin(), min_dist * 0.5)
                         };
-                        // Strong granular separation so sand piles up and spills around barriers!
-                        let push = if same_team { 34.0 } else { 28.0 };
+                        let push = if same_team { 35.0 } else { 29.0 };
                         fx += nx_v * overlap * push;
                         fy += ny_v * overlap * push;
                     }
@@ -301,13 +309,14 @@ pub fn step_physics_and_combat(
             }
         }
 
-        // 8-directional encirclement check using cell team-density grid (O(1) per grain!)
-        // Sample at 20-30px ring so head-on front-line clashes only see enemy on 2-3 sides,
-        // while genuinely surrounded/pinned clusters see enemy dominance on 5+ sides.
+        // 8-directional encirclement check with true outer-ring dominance margin!
+        // Prevents mutual head-on scrums from triggering simultaneous wipeouts while
+        // rewarding genuine one-sided surrounds and monolith wall-pins.
         let mut enemy_dirs = 0u32;
         let mut wall_dirs = 0u32;
         let mut inward_x = 0.0f32;
         let mut inward_y = 0.0f32;
+        let mut enc_owner_votes = [0u32; 4];
 
         for &(ddx, ddy) in &DIRS {
             let mut enemy_sum = 0u16;
@@ -325,14 +334,17 @@ pub fn step_physics_and_combat(
                     found_wall = true;
                 }
                 let counts = grid.cell_team_count[idx];
+                let ocounts = grid.cell_owner_count[idx];
                 friendly_sum += counts[(p.team & 3) as usize];
-                for t in 0..4 {
-                    if t != p.team as usize {
-                        enemy_sum += counts[t];
+                for o in 0..4 {
+                    if teams[o] != p.team && ocounts[o] > 0 {
+                        enemy_sum += ocounts[o];
+                        enc_owner_votes[o] += ocounts[o] as u32;
                     }
                 }
             }
-            if enemy_sum >= 2 && enemy_sum >= friendly_sum {
+            // Require genuine 1.4x enemy dominance in that outer sector!
+            if enemy_sum >= 3 && (enemy_sum as u32) * 10 >= (friendly_sum as u32) * 14 {
                 enemy_dirs += 1;
                 inward_x -= ddx as f32;
                 inward_y -= ddy as f32;
@@ -355,22 +367,20 @@ pub fn step_physics_and_combat(
             0.0
         };
 
-        // Smooth encirclement buildup so visual telegraphing is crisp and readable
         let new_enc = if target_encircle > p.encircle {
-            (p.encircle + dt * 3.2).min(target_encircle)
+            (p.encircle + dt * 3.0).min(target_encircle)
         } else {
-            (p.encircle - dt * 2.5).max(0.0)
+            (p.encircle - dt * 2.6).max(0.0)
         };
         enc_acc[i] = new_enc;
 
-        // Apply separation + encirclement inward crush pressure
         let pi = &mut particles[i];
         pi.vx += fx * dt;
         pi.vy += fy * dt;
 
-        if new_enc > 0.2 {
-            pi.vx += inward_x * new_enc * 55.0 * dt;
-            pi.vy += inward_y * new_enc * 55.0 * dt;
+        if new_enc > 0.22 {
+            pi.vx += inward_x * new_enc * 58.0 * dt;
+            pi.vy += inward_y * new_enc * 58.0 * dt;
 
             let t = (p.team & 3) as usize;
             hs_sx[t] += p.x * new_enc;
@@ -380,17 +390,30 @@ pub fn step_physics_and_combat(
             metrics.encircle_intensity += new_enc;
         }
 
-        // Damage computation:
-        // Direct clash: crisp front-line attrition (~33-60 HP/sec -> ~1.7-3.0s TTK)
-        // Encirclement crush: ~4.5x-5x faster melt rate (~125-245 HP/sec -> ~0.4-0.8s TTK)!
+        // Credit inner encirclement kills to the dominant surrounding enemy owner!
+        if last_enemy_owner == 255 && new_enc > 0.22 {
+            let mut best_o = 255u8;
+            let mut best_v = 0u32;
+            for o in 0..4 {
+                if enc_owner_votes[o] > best_v {
+                    best_v = enc_owner_votes[o];
+                    best_o = o as u8;
+                }
+            }
+            last_enemy_owner = best_o;
+        }
+
+        // Balanced combat DPS:
+        // Direct clash: crisp tactical attrition (~24-41 HP/sec -> ~2.4-4.1s TTK)
+        // Encirclement crush: ~4.5x-5x faster decisive melt (~110-220 HP/sec -> ~0.45-0.9s TTK)!
         let mut dmg = 0.0f32;
         if direct_contacts > 0 {
             let c = (direct_contacts as f32).min(4.0);
-            dmg += (24.0 + c * 9.0) * dt;
+            dmg += (19.0 + c * 5.5) * dt;
             metrics.clash_intensity += 1.0;
         }
         if new_enc > 0.24 {
-            let crush_dps = 110.0 + new_enc * 135.0;
+            let crush_dps = 110.0 + new_enc * 115.0;
             dmg += crush_dps * dt;
         }
         dmg_acc[i] = dmg;
@@ -398,7 +421,7 @@ pub fn step_physics_and_combat(
     }
 
     // 4. Integrate velocity, resolve obstacle & arena collisions, apply damage & spawn death sparks
-    let max_speed = 310.0f32;
+    let max_speed = 320.0f32;
     let max_speed2 = max_speed * max_speed;
 
     for i in 0..particle_count {
@@ -411,12 +434,12 @@ pub fn step_physics_and_combat(
         let dmg = dmg_acc[i];
         if dmg > 0.0 {
             p.hp -= dmg;
-            if dmg > 0.3 {
+            if dmg > 0.25 {
                 p.flash = (p.flash + 0.55).min(1.0);
             }
             if p.hp <= 0.0 {
                 p.alive = 0;
-                let was_encircled = p.encircle > 0.25;
+                let was_encircled = p.encircle > 0.24;
                 let killer = killer_hint[i];
                 if killer < 4 {
                     if was_encircled {
@@ -425,13 +448,16 @@ pub fn step_physics_and_combat(
                         metrics.direct_kills[killer as usize] += 1;
                     }
                 }
-                // Spawn crisp death spark (brighter white-gold if killed by encirclement crush!)
                 let r = xorshift32(rng_state);
                 if was_encircled || (r & 3) == 0 {
                     let ang = ((r >> 4) & 255) as f32 * (core::f32::consts::TAU / 256.0);
-                    let spd = if was_encircled { 85.0 + ((r >> 12) & 63) as f32 * 1.6 } else { 40.0 + ((r >> 12) & 31) as f32 };
+                    let spd = if was_encircled {
+                        95.0 + ((r >> 12) & 63) as f32 * 1.9
+                    } else {
+                        44.0 + ((r >> 12) & 31) as f32
+                    };
                     let color = if was_encircled {
-                        0xFFFF_F2C8 // bright incandescent crush spark (ABGR)
+                        0xFFFF_F4CE // incandescent crush spark (ABGR)
                     } else {
                         owner_spark_color(p.owner)
                     };
@@ -442,8 +468,8 @@ pub fn step_physics_and_combat(
                         y: p.y,
                         vx: ang.cos() * spd,
                         vy: ang.sin() * spd,
-                        life: if was_encircled { 0.42 } else { 0.24 },
-                        max_life: if was_encircled { 0.42 } else { 0.24 },
+                        life: if was_encircled { 0.46 } else { 0.26 },
+                        max_life: if was_encircled { 0.46 } else { 0.26 },
                         color,
                     };
                 }
@@ -451,7 +477,6 @@ pub fn step_physics_and_combat(
             }
         }
 
-        // Clamp speed
         let s2 = p.vx * p.vx + p.vy * p.vy;
         if s2 > max_speed2 {
             let inv = max_speed / s2.sqrt();
@@ -462,14 +487,13 @@ pub fn step_physics_and_combat(
         p.x += p.vx * dt;
         p.y += p.vy * dt;
 
-        // Obstacle collisions (pure physics: push out + tangential slide, zero pathfinding)
+        // Pure physical obstacle collisions (zero pathfinding!)
         for obs in obstacles {
             if let Some((nx, ny, pen)) = obs.collide(p.x, p.y, GRAIN_RADIUS) {
                 p.x += nx * pen;
                 p.y += ny * pen;
                 let vn = p.vx * nx + p.vy * ny;
                 if vn < 0.0 {
-                    // Kill inward velocity, preserve tangential velocity with slight stone friction
                     p.vx -= nx * vn * 1.08;
                     p.vy -= ny * vn * 1.08;
                     p.vx *= 0.96;
@@ -478,7 +502,6 @@ pub fn step_physics_and_combat(
             }
         }
 
-        // Arena wall collisions
         let pad = GRAIN_RADIUS + 2.0;
         if p.x < pad {
             p.x = pad;
@@ -518,12 +541,12 @@ pub fn step_physics_and_combat(
     // 6. Build encirclement hotspots for visual telegraphing
     let mut hc = 0usize;
     for t in 0..4 {
-        if hs_cnt[t] >= 8 && hc < MAX_HOTSPOTS {
+        if hs_cnt[t] >= 7 && hc < MAX_HOTSPOTS {
             let w = hs_int[t].max(0.01);
             let cx = hs_sx[t] / w;
             let cy = hs_sy[t] / w;
             let avg_int = (hs_int[t] / (hs_cnt[t] as f32)).clamp(0.0, 1.0);
-            let rad = (18.0 + (hs_cnt[t] as f32).sqrt() * 4.5).clamp(22.0, 76.0);
+            let rad = (18.0 + (hs_cnt[t] as f32).sqrt() * 4.6).clamp(22.0, 78.0);
             metrics.hotspots[hc] = EncircleHotspot {
                 x: cx,
                 y: cy,
@@ -555,11 +578,10 @@ pub fn xorshift32(state: &mut u32) -> u32 {
 
 #[inline]
 fn owner_spark_color(owner: u8) -> u32 {
-    // Little-endian ABGR for Canvas ImageData
     match owner & 3 {
-        0 => 0xFF_60_C8_F7, // Gold
-        1 => 0xFF_6A_5B_F4, // Crimson
-        2 => 0xFF_F0_D0_48, // Cyan
-        _ => 0xFF_85_DF_4B, // Emerald
+        0 => 0xFF_60_D0_FF, // Bright Gold
+        1 => 0xFF_72_62_FF, // Bright Crimson
+        2 => 0xFF_FF_DC_58, // Bright Cyan
+        _ => 0xFF_90_F0_5C, // Bright Emerald
     }
 }

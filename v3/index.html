@@ -23,9 +23,14 @@
           <span class="hud-timer" id="hud-timer">03:00</span>
           <span id="hud-fps">60 FPS</span>
         </div>
+        <div class="team-totals-row hidden" id="team-totals-row">
+          <span class="team-sun-label" id="team-sun-total">TEAM SUN · 0 (50%)</span>
+          <span class="team-oasis-label" id="team-oasis-total">TEAM OASIS · 0 (50%)</span>
+        </div>
         <div class="sand-bar-track" id="sand-bar-track"></div>
         <div class="faction-chips" id="faction-chips"></div>
       </div>
+      <div id="encircle-banner">⚡ ENCIRCLEMENT CRUSH! ×6 ⚡</div>
     </div>
 
     <div class="hud-actions">
@@ -33,8 +38,6 @@
       <button class="icon-btn" id="btn-mute" title="Toggle SFX (M)">SFX: On</button>
       <button class="icon-btn" id="btn-pause" title="Pause (Esc)">Pause</button>
     </div>
-
-    <div id="encircle-banner">⚡ ENCIRCLEMENT CRUSH! ⚡</div>
 
     <div class="hud-bottom">
       <div class="controls-pill" id="hud-controls"></div>
@@ -73,6 +76,10 @@
 
       <!-- Single Player Options -->
       <div id="sp-options">
+        <div class="streak-strip" id="sp-streak-strip">
+          <span>SP Record: <strong id="sp-wins-val">0</strong> Wins · Streak: <strong id="sp-streak-val">0</strong> (Best <strong id="sp-best-val">0</strong>)</span>
+          <span id="sp-cleared-val">0 / 6 Arenas Cleared</span>
+        </div>
         <div class="section-label">AI Difficulty</div>
         <div class="pill-row" id="diff-pills">
           <button class="opt-btn" data-diff="0">Casual</button>
@@ -83,6 +90,10 @@
 
       <!-- Multiplayer Options -->
       <div id="mp-options" style="display:none;">
+        <div class="streak-strip" id="mp-session-strip">
+          <span id="mp-session-summary">MP Session: No matches yet</span>
+          <button class="mini-reset-btn" id="btn-reset-mp">Reset Session</button>
+        </div>
         <div class="section-label">Players &amp; Local Controls (Click to toggle Human / AI)</div>
         <div class="mp-slots" id="mp-slots"></div>
       </div>
@@ -121,6 +132,7 @@
     <div class="card">
       <h2 class="results-title" id="results-title">VICTORY</h2>
       <div class="results-sub" id="results-sub">Solar Gold wins by Annihilation · 01:42</div>
+      <div class="streak-strip" id="results-session-strip" style="margin-bottom:14px;"></div>
       <table class="stats-table">
         <thead>
           <tr>

@@ -4,14 +4,13 @@ mod physics;
 mod render;
 
 use ai::{compute_summaries, update_ai, AiBrain};
-use maps::{load_map, spawn_positions, Obstacle, ARENA_H, ARENA_W, MAX_OBSTACLES};
+use core::cell::UnsafeCell;
+use maps::{load_map, spawn_positions, Obstacle, ARENA_H, ARENA_W, MAX_OBSTACLES, NUM_MAPS};
 use physics::{
     step_physics_and_combat, xorshift32, Particle, Spark, SpatialGrid, MAX_HOTSPOTS,
     MAX_PARTICLES, MAX_SPARKS,
 };
 use render::{Renderer, FB_H, FB_W};
-
-const MATCH_DURATION: f32 = 120.0;
 
 struct Game {
     particles: Vec<Particle>,
@@ -25,10 +24,12 @@ struct Game {
     mode: u32,        // 0=1v1, 1=3P FFA, 2=4P FFA, 3=2v2 Teams
     map_id: u32,
     difficulty: u8,
+    match_duration: f32,
     player_count: usize,
     is_team_mode: bool,
     teams: [u8; 4],
     human_mask: u32,
+    focus_mask: u32,
     cursors: [(f32, f32); 4],
     brains: [AiBrain; 4],
 
@@ -62,10 +63,12 @@ impl Game {
             mode: 0,
             map_id: 0,
             difficulty: 1,
+            match_duration: 120.0,
             player_count: 2,
             is_team_mode: false,
             teams: [0, 1, 2, 3],
             human_mask: 1,
+            focus_mask: 0,
             cursors: [(200.0, 300.0); 4],
             brains: [
                 AiBrain::new(0),
@@ -92,9 +95,10 @@ impl Game {
 
     fn init_match(&mut self, mode: u32, map_id: u32, difficulty: u32, human_mask: u32, seed: u32) {
         self.mode = mode;
-        self.map_id = map_id % 5;
+        self.map_id = map_id % NUM_MAPS;
         self.difficulty = (difficulty.min(2)) as u8;
         self.human_mask = human_mask;
+        self.focus_mask = 0;
         self.rng = if seed == 0 { 0xCAFE_BABE } else { seed };
         self.match_time = 0.0;
         self.winner = -1;
@@ -109,17 +113,17 @@ impl Game {
             0 => (2usize, 1500usize, false, [0u8, 1, 2, 3]), // 1v1: 3000 grains
             1 => (3usize, 1150usize, false, [0u8, 1, 2, 3]), // 3P FFA: 3450 grains
             2 => (4usize, 950usize, false, [0u8, 1, 2, 3]),  // 4P FFA: 3800 grains
-            _ => (4usize, 950usize, true, [0u8, 1, 0, 1]),   // 2v2 Teams: P0+P2 (Team 0) vs P1+P3 (Team 1)
+            _ => (4usize, 950usize, true, [0u8, 1, 0, 1]),   // 2v2 Teams: P0+P2 (Sun) vs P1+P3 (Tide)
         };
         self.player_count = pcount;
         self.is_team_mode = is_team;
         self.teams = teams;
 
-        // Load map obstacles & bake wall grid
+        // Load map obstacles, bake wall grid & pre-bake sunlit floor + directional monolith shadows!
         load_map(self.map_id, &mut self.obstacles);
         self.grid.bake_walls(&self.obstacles);
+        self.renderer.bake_map(&self.obstacles);
 
-        // Pack obstacles for JS Canvas2D vector rendering
         for (i, obs) in self.obstacles.iter().enumerate() {
             if i >= MAX_OBSTACLES {
                 break;
@@ -133,8 +137,7 @@ impl Game {
             self.obs_buf[base + 5] = obs.angle;
         }
 
-        // Spawn particles in compact circular dunes, interleaved across players
-        // so spatial-hash cell linked lists are 100% symmetric between all factions.
+        // Spawn particles in compact circular dunes, interleaved across players for 100% symmetry
         let spawns = spawn_positions(pcount);
         let mut idx = 0usize;
         self.initial_counts = [0; 4];
@@ -169,18 +172,19 @@ impl Game {
                 }
 
                 let rv = xorshift32(&mut self.rng);
+                let gvar = (rv & 255) as u8;
                 self.particles[idx] = Particle {
                     x: px,
                     y: py,
                     vx: 0.0,
                     vy: 0.0,
-                    hp: 100.0,
+                    hp: 82.0 + (gvar as f32) * (36.0 / 255.0),
                     encircle: 0.0,
                     flash: 0.0,
                     owner: p as u8,
                     team: teams[p],
                     alive: 1,
-                    grain_var: (rv & 255) as u8,
+                    grain_var: gvar,
                 };
                 idx += 1;
             }
@@ -190,8 +194,14 @@ impl Game {
             self.particles[i].alive = 0;
         }
 
-        self.renderer.clear_to_bg();
-        self.renderer.render(&self.particles, self.particle_count, &self.sparks, self.is_team_mode);
+        self.grid.rebuild(&self.particles, self.particle_count);
+        self.renderer.render(
+            &self.particles,
+            self.particle_count,
+            &self.grid,
+            &self.sparks,
+            self.is_team_mode,
+        );
         self.pack_state(0.0, 0.0);
     }
 
@@ -200,24 +210,37 @@ impl Game {
         self.cursors[p] = (x.clamp(14.0, ARENA_W - 14.0), y.clamp(14.0, ARENA_H - 14.0));
     }
 
+    fn set_focus(&mut self, mask: u32) {
+        self.focus_mask = mask;
+    }
+
+    fn set_duration(&mut self, seconds: f32) {
+        self.match_duration = seconds.clamp(60.0, 300.0);
+    }
+
     fn step(&mut self, raw_dt: f32) -> i32 {
         let dt = raw_dt.clamp(0.004, 0.033);
         if self.winner >= 0 {
-            // Still render gently on end screen
-            self.renderer.render(&self.particles, self.particle_count, &self.sparks, self.is_team_mode);
+            self.renderer.render(
+                &self.particles,
+                self.particle_count,
+                &self.grid,
+                &self.sparks,
+                self.is_team_mode,
+            );
             return self.winner;
         }
 
         self.match_time += dt;
 
-        // Compute summaries for AI & HUD
         let summaries = compute_summaries(&self.particles, self.particle_count);
         for p in 0..4 {
             self.sand_counts[p] = summaries[p].count;
             self.centroids[p] = (summaries[p].cx, summaries[p].cy);
         }
 
-        // Update AI cursors (non-human slots)
+        // Update AI cursors (non-human slots) + AI tactical focus pinch during collapse phase
+        let mut eff_focus = self.focus_mask;
         for p in 0..self.player_count {
             let is_human = (self.human_mask & (1 << p)) != 0;
             if !is_human && summaries[p].count > 0 {
@@ -236,15 +259,19 @@ impl Game {
                     self.match_time,
                 );
                 self.cursors[p] = cur;
+                if self.brains[p].mode == 1 && self.difficulty >= 1 {
+                    eff_focus |= 1 << p;
+                }
             }
         }
 
-        // Step core physics & encirclement combat (2 substeps for rock-solid barrier/piling stability)
         let sub_dt = dt * 0.5;
         let m1 = step_physics_and_combat(
             &mut self.particles,
             self.particle_count,
             &self.cursors,
+            eff_focus,
+            &self.teams,
             &self.obstacles,
             &mut self.grid,
             &mut self.sparks,
@@ -256,6 +283,8 @@ impl Game {
             &mut self.particles,
             self.particle_count,
             &self.cursors,
+            eff_focus,
+            &self.teams,
             &self.obstacles,
             &mut self.grid,
             &mut self.sparks,
@@ -269,7 +298,6 @@ impl Game {
             self.encircle_kills[p] += m1.encircle_kills[p] + m2.encircle_kills[p];
         }
 
-        // Pack encirclement hotspots for Canvas2D tactical overlays
         self.hotspot_count = m2.hotspot_count;
         for i in 0..self.hotspot_count {
             let h = m2.hotspots[i];
@@ -282,7 +310,6 @@ impl Game {
             self.hotspot_buf[base + 5] = h.count as f32;
         }
 
-        // Recount living sand after combat
         let mut counts = [0u32; 4];
         for i in 0..self.particle_count {
             let pt = &self.particles[i];
@@ -292,11 +319,15 @@ impl Game {
         }
         self.sand_counts = counts;
 
-        // Check win conditions
         self.winner = self.evaluate_winner();
 
-        // Render frame into WASM RGBA buffer
-        self.renderer.render(&self.particles, self.particle_count, &self.sparks, self.is_team_mode);
+        self.renderer.render(
+            &self.particles,
+            self.particle_count,
+            &self.grid,
+            &self.sparks,
+            self.is_team_mode,
+        );
 
         let clash_int = (m1.clash_intensity + m2.clash_intensity) * 0.5;
         let enc_int = (m1.encircle_intensity + m2.encircle_intensity) * 0.5;
@@ -318,7 +349,7 @@ impl Game {
             if team1 == 0 {
                 return 0;
             }
-            if self.match_time >= MATCH_DURATION {
+            if self.match_time >= self.match_duration {
                 if team0 > team1 {
                     return 0;
                 } else if team1 > team0 {
@@ -343,7 +374,7 @@ impl Game {
             if alive_players == 1 {
                 return last_alive;
             }
-            if self.match_time >= MATCH_DURATION {
+            if self.match_time >= self.match_duration {
                 let mut best_p = 0i32;
                 let mut best_c = 0u32;
                 let mut tie = false;
@@ -375,7 +406,7 @@ impl Game {
             s[28 + i] = self.encircle_kills[i] as f32;
         }
         s[32] = self.match_time;
-        s[33] = (MATCH_DURATION - self.match_time).max(0.0);
+        s[33] = (self.match_duration - self.match_time).max(0.0);
         s[34] = clash_int;
         s[35] = enc_int;
         s[36] = self.winner as f32;
@@ -384,8 +415,6 @@ impl Game {
         s[39] = self.mode as f32;
     }
 }
-
-use core::cell::UnsafeCell;
 
 struct GameCell(UnsafeCell<Option<Game>>);
 unsafe impl Sync for GameCell {}
@@ -410,6 +439,16 @@ pub extern "C" fn init_match(mode: u32, map_id: u32, difficulty: u32, human_mask
 #[no_mangle]
 pub extern "C" fn set_cursor(player: u32, x: f32, y: f32) {
     game().set_cursor(player, x, y);
+}
+
+#[no_mangle]
+pub extern "C" fn set_focus(mask: u32) {
+    game().set_focus(mask);
+}
+
+#[no_mangle]
+pub extern "C" fn set_duration(seconds: f32) {
+    game().set_duration(seconds);
 }
 
 #[no_mangle]

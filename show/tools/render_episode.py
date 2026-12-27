@@ -670,9 +670,8 @@ def render_episode(script_path, out_mp4, poster_path=None):
     round_badge = spec.get("round_badge", "ROUND 1")
     music_style = spec.get("music_style", "upbeat")
     voice_cfg = spec.get("voice", {})
-    voice_name = voice_cfg.get("voice", "en-us+m3")
-    voice_speed = voice_cfg.get("speed", 168)
-    voice_pitch = voice_cfg.get("pitch", 56)
+    default_voice = voice_cfg.get("voice", "am_michael")
+    default_speed = voice_cfg.get("speed", 1.08)
 
     os.makedirs(os.path.dirname(os.path.abspath(out_mp4)), exist_ok=True)
     if poster_path:
@@ -704,8 +703,13 @@ def render_episode(script_path, out_mp4, poster_path=None):
             speech_dur = 0.0
             if narration:
                 tts_wav = os.path.join(tmpdir, f"tts_{idx:02d}.wav")
+                sc_speaker = sc.get("speaker", "HOST")
+                sc_voice = sc.get("voice")
+                sc_speed = sc.get("speed", default_speed)
+                if not sc_voice and sc_speaker.upper() == "HOST":
+                    sc_voice = default_voice
                 tts_wav, speech_dur = synthesize_tts(
-                    narration, tts_wav, voice=voice_name, speed=voice_speed, pitch=voice_pitch
+                    narration, tts_wav, voice=sc_voice, speed=sc_speed, speaker=sc_speaker
                 )
 
             lead_in = float(sc.get("lead_in", 0.35))

@@ -10,6 +10,7 @@
   <div id="stage-wrap">
     <canvas id="game-canvas"></canvas>
     <div id="cursor-labels"></div>
+    <div id="callout-layer"></div>
 
     <!-- Live Match HUD -->
     <header id="hud">
@@ -32,6 +33,7 @@
           <span id="hud-fps">60 FPS</span>
         </div>
         <div class="hud-actions">
+          <button id="btn-quality" class="hud-btn" title="Toggle Ultra / Fast Graphics">FX: Ultra</button>
           <button id="btn-pause" class="hud-btn">Pause</button>
           <button id="btn-restart" class="hud-btn">Restart</button>
           <button id="btn-mute" class="hud-btn">Sound: On</button>
@@ -48,12 +50,12 @@
       <div class="panel menu-panel">
         <div class="menu-header">
           <a class="back-link" href="../index.html">← Competition Hub</a>
-          <span class="tech-badge">C++17 WASM · WebGL2 2.5D</span>
+          <span class="tech-badge">C++17 WASM · WebGL2 2.5D · Pre-Baked FBOs</span>
         </div>
 
         <h1 class="hero-title">PRISM SANDS</h1>
         <p class="hero-tagline">
-          Direct-pull crystal sand warfare. Spill around obsidian monoliths &amp; <strong>encircle</strong> enemy swarms to vaporize them from the outside in.
+          Direct-pull crystal sand warfare. Spill around obsidian monoliths, pin rivals against prism anvils, &amp; <strong>encircle</strong> enemy swarms to vaporize them from the outside in.
         </p>
 
         <div id="init-error" class="error-banner" hidden></div>
@@ -74,6 +76,9 @@
               <div id="diff-buttons" class="chip-row"></div>
             </div>
 
+            <label class="section-label">Match Duration</label>
+            <div id="timer-buttons" class="chip-row"></div>
+
             <div id="mp-section" hidden>
               <label class="section-label">Players &amp; Controls (Mouse / Arrows / WASD / IJKL / Gamepad)</label>
               <div id="mp-slots" class="mp-slots"></div>
@@ -81,7 +86,7 @@
           </div>
 
           <div class="menu-col">
-            <label class="section-label">Prism Arena</label>
+            <label class="section-label">Prism Arena (6 Maps)</label>
             <div id="arena-buttons" class="chip-wrap"></div>
             <p id="arena-desc" class="arena-desc"></p>
 
@@ -89,8 +94,8 @@
               <strong>Tactical Rules</strong>
               <ul>
                 <li><strong>Pure Physics Pull:</strong> Grains pull straight to your cursor—no pathfinding! Sweep wide to spill around barriers.</li>
-                <li><strong>Encirclement Bonus:</strong> Wrapping enemies from 3+ angles heats them white-hot for up to <strong>9×</strong> crush speed.</li>
-                <li><strong>Controls:</strong> Move Mouse (P1), Arrows (P2), WASD (P3), IJKL (P4). <code>P</code> Pause · <code>R</code> Restart · <code>M</code> Mute.</li>
+                <li><strong>Encirclement &amp; Wall-Pin:</strong> Wrapping foes from 3+ angles (or pinning against monoliths) ramps damage up to <strong>9.5×</strong> with shockwaves!</li>
+                <li><strong>Controls:</strong> Mouse (P1), Arrows (P2), WASD (P3), IJKL (P4). <code>P</code> Pause · <code>R</code> Restart · <code>M</code> Mute.</li>
               </ul>
             </div>
           </div>

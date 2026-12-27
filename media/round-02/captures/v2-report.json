@@ -1,0 +1,274 @@
+{
+  "entry": "v2",
+  "round": "02",
+  "steps": [
+    {
+      "action": "navigate",
+      "label": "load-title",
+      "title": "PRISM SANDS — Sand Swarm v2 (WASM + WebGL2)",
+      "wasmLoads": [
+        {
+          "method": "instantiateStreaming",
+          "url": "http://127.0.0.1:35205/v2/prism_sands.wasm",
+          "status": 200,
+          "ts": 1419.7999999523163
+        }
+      ]
+    },
+    {
+      "action": "screenshot",
+      "label": "title-screen",
+      "file": "/home/tonym/Projects/games/pc/swarm/media/round-02/captures/v2-title.png"
+    },
+    {
+      "action": "clickSelector",
+      "label": "open-mp-tab",
+      "ok": true
+    },
+    {
+      "action": "screenshot",
+      "label": "mp-setup",
+      "file": "/home/tonym/Projects/games/pc/swarm/media/round-02/captures/v2-mp-setup.png"
+    },
+    {
+      "action": "clickSelector",
+      "label": "start-mp-match",
+      "ok": true
+    },
+    {
+      "action": "maneuver",
+      "label": "mp-play"
+    },
+    {
+      "action": "screenshot",
+      "label": "mp-live",
+      "file": "/home/tonym/Projects/games/pc/swarm/media/round-02/captures/v2-mp-live.png"
+    },
+    {
+      "action": "clickSelector",
+      "label": "back-to-menu",
+      "ok": true
+    },
+    {
+      "action": "clickSelector",
+      "label": "select-sp-tab",
+      "ok": true
+    },
+    {
+      "action": "clickText",
+      "label": "test-3p",
+      "clicked": {
+        "x": 537.9765625,
+        "y": 329.09375,
+        "text": "3P FFA\nThree-way prism ambush"
+      }
+    },
+    {
+      "action": "clickText",
+      "label": "test-4p",
+      "clicked": {
+        "x": 324.9921875,
+        "y": 383.09375,
+        "text": "4P FFA\nFour-corner arena chaos"
+      }
+    },
+    {
+      "action": "clickText",
+      "label": "test-2v2",
+      "clicked": {
+        "x": 537.9765625,
+        "y": 383.09375,
+        "text": "2v2 Teams\nCoordinated team pincer battle"
+      }
+    },
+    {
+      "action": "clickText",
+      "label": "select-1v1",
+      "clicked": {
+        "x": 324.9921875,
+        "y": 329.09375,
+        "text": "1v1 Duel\nHead-to-head tactical duel"
+      }
+    },
+    {
+      "action": "clickText",
+      "label": "select-new-arena6",
+      "clicked": {
+        "x": 952.4765625,
+        "y": 353.59375,
+        "text": "Prism Crucible"
+      }
+    },
+    {
+      "action": "clickSelector",
+      "label": "start-sp-1v1",
+      "ok": true
+    },
+    {
+      "action": "resetFps",
+      "label": "reset-fps-sp"
+    },
+    {
+      "action": "recordVideo",
+      "label": "record-sp-gameplay",
+      "video": {
+        "path": "/home/tonym/Projects/games/pc/swarm/media/round-02/captures/v2-gameplay.mp4",
+        "capturedRawFrames": 156,
+        "outputFrames": 339,
+        "fps": 30,
+        "probe": {
+          "codec_name": "h264",
+          "width": 1280,
+          "height": 720,
+          "pix_fmt": "yuv420p",
+          "r_frame_rate": "30/1",
+          "duration": "11.300000",
+          "side_data_list": [
+            {}
+          ]
+        }
+      }
+    },
+    {
+      "action": "measureFps",
+      "label": "measure-sp-fps",
+      "fps": {
+        "samples": 208,
+        "avgFps": 13.8,
+        "p10Fps": 10,
+        "minFps": 6.7,
+        "recentSamples": [
+          14.1,
+          16,
+          17.4,
+          18.8,
+          16.9,
+          12.7,
+          13.5,
+          14,
+          10.9,
+          10.9
+        ],
+        "wasmLoads": [
+          {
+            "method": "instantiateStreaming",
+            "url": "http://127.0.0.1:35205/v2/prism_sands.wasm",
+            "status": 200,
+            "ts": 1419.7999999523163
+          }
+        ]
+      }
+    },
+    {
+      "action": "screenshot",
+      "label": "sp-hud-after-combat",
+      "file": "/home/tonym/Projects/games/pc/swarm/media/round-02/captures/v2-hud-action.png"
+    },
+    {
+      "action": "clickSelector",
+      "label": "test-pause",
+      "ok": true
+    },
+    {
+      "action": "clickSelector",
+      "label": "test-resume",
+      "ok": true
+    },
+    {
+      "action": "eval",
+      "label": "check-hook-1v1",
+      "value": {
+        "version": "v2-r2",
+        "mode": "1v1",
+        "state": "playing",
+        "sandCounts": [
+          346,
+          7
+        ],
+        "fps": 15
+      }
+    },
+    {
+      "action": "eval",
+      "label": "quick-2v2",
+      "value": {
+        "mode": "2v2",
+        "arena": "Citadel Ring",
+        "state": "playing"
+      }
+    },
+    {
+      "action": "maneuver",
+      "label": "play-2v2"
+    },
+    {
+      "action": "screenshot",
+      "label": "2v2-battle",
+      "file": "/home/tonym/Projects/games/pc/swarm/media/round-02/captures/v2-2v2.png"
+    }
+  ],
+  "screenshots": [
+    "/home/tonym/Projects/games/pc/swarm/media/round-02/captures/v2-title.png",
+    "/home/tonym/Projects/games/pc/swarm/media/round-02/captures/v2-mp-setup.png",
+    "/home/tonym/Projects/games/pc/swarm/media/round-02/captures/v2-mp-live.png",
+    "/home/tonym/Projects/games/pc/swarm/media/round-02/captures/v2-combat.png",
+    "/home/tonym/Projects/games/pc/swarm/media/round-02/captures/v2-hud-action.png",
+    "/home/tonym/Projects/games/pc/swarm/media/round-02/captures/v2-2v2.png"
+  ],
+  "videos": [
+    {
+      "path": "/home/tonym/Projects/games/pc/swarm/media/round-02/captures/v2-gameplay.mp4",
+      "capturedRawFrames": 156,
+      "outputFrames": 339,
+      "fps": 30,
+      "probe": {
+        "codec_name": "h264",
+        "width": 1280,
+        "height": 720,
+        "pix_fmt": "yuv420p",
+        "r_frame_rate": "30/1",
+        "duration": "11.300000",
+        "side_data_list": [
+          {}
+        ]
+      }
+    }
+  ],
+  "fps": {
+    "samples": 208,
+    "avgFps": 13.8,
+    "p10Fps": 10,
+    "minFps": 6.7,
+    "recentSamples": [
+      14.1,
+      16,
+      17.4,
+      18.8,
+      16.9,
+      12.7,
+      13.5,
+      14,
+      10.9,
+      10.9
+    ],
+    "wasmLoads": [
+      {
+        "method": "instantiateStreaming",
+        "url": "http://127.0.0.1:35205/v2/prism_sands.wasm",
+        "status": 200,
+        "ts": 1419.7999999523163
+      }
+    ]
+  },
+  "webglInfo": {
+    "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+  },
+  "telemetry": {
+    "consoleErrors": [],
+    "consoleWarnings": [],
+    "pageErrors": [],
+    "networkErrors": []
+  },
+  "ok": true
+}

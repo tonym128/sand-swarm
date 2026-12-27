@@ -1,14 +1,54 @@
 #!/usr/bin/env python3
 """Procedural broadcast game-show audio synthesizer, TTS wrapper, and mixer."""
 
+import json
 import math
 import os
 import subprocess
 import tempfile
+import urllib.request
+import urllib.error
 import numpy as np
 from scipy.io import wavfile
 
 SR = 44100
+LEMONADE_BASE_URL = os.environ.get("LEMONADE_URL", "http://127.0.0.1:13305")
+KOKORO_MODEL = os.environ.get("KOKORO_MODEL", "kokoro-v1")
+
+SPEAKER_VOICES = {
+    "HOST": ("am_michael", 1.08),
+    "JUDGE": ("bm_george", 1.04),
+    "ANALYST": ("af_heart", 1.08),
+}
+_KOKORO_READY = False
+
+
+def ensure_kokoro_loaded():
+    """Ensure Lemonade server is reachable and kokoro-v1 is loaded."""
+    global _KOKORO_READY
+    if _KOKORO_READY:
+        return
+    health_url = f"{LEMONADE_BASE_URL}/api/v1/health"
+    try:
+        with urllib.request.urlopen(health_url, timeout=5) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            loaded = [m.get("model_name") for m in data.get("all_models_loaded", [])]
+            if KOKORO_MODEL in loaded:
+                _KOKORO_READY = True
+                return
+    except Exception as exc:
+        raise RuntimeError(
+            f"Lemonade server not reachable at {health_url}: {exc}"
+        ) from exc
+
+    # Load kokoro-v1 via CLI
+    subprocess.run(
+        ["lemonade", "load", KOKORO_MODEL],
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+    )
+    _KOKORO_READY = True
 
 
 def _adsr(n, attack=0.01, decay=0.05, sustain=0.7, release=0.08):
@@ -250,31 +290,54 @@ def generate_sfx(kind="hit", duration_sec=None):
     return np.stack([sig, sig], axis=1)
 
 
-def synthesize_tts(text, out_wav, voice="en-us+m3", speed=168, pitch=56):
-    """Synthesize game-show host voiceover via espeak-ng, return (wav_path, duration_sec)."""
+def synthesize_tts(text, out_wav, voice="am_michael", speed=1.08, speaker=None):
+    """Synthesize broadcast voiceover via Lemonade + Kokoro TTS, return (wav_path, duration_sec)."""
     clean_text = " ".join(text.strip().split())
     if not clean_text:
         return None, 0.0
+
+    ensure_kokoro_loaded()
+
+    if speaker and speaker.upper() in SPEAKER_VOICES and not voice:
+        voice, speed = SPEAKER_VOICES[speaker.upper()]
+    elif not voice:
+        voice = "am_michael"
+
+    # Guard against legacy espeak numeric speed/voice values
+    if isinstance(speed, (int, float)) and speed > 4.0:
+        speed = 1.08
+    if isinstance(voice, str) and ("en-us" in voice or "+" in voice):
+        voice = SPEAKER_VOICES.get((speaker or "HOST").upper(), ("am_michael", 1.08))[0]
 
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
         raw_wav = tmp.name
 
     try:
-        cmd = [
-            "espeak-ng",
-            "-v", voice,
-            "-s", str(speed),
-            "-p", str(pitch),
-            "-a", "185",
-            "-w", raw_wav,
-            clean_text,
-        ]
-        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        payload = json.dumps({
+            "model": KOKORO_MODEL,
+            "input": clean_text,
+            "voice": voice,
+            "speed": float(speed),
+            "response_format": "wav",
+        }).encode("utf-8")
 
-        # Resample to 44.1kHz mono, add subtle broadcast presence EQ & normalize via ffmpeg
+        req = urllib.request.Request(
+            f"{LEMONADE_BASE_URL}/api/v1/audio/speech",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            audio_bytes = resp.read()
+        if len(audio_bytes) < 1000:
+            raise RuntimeError(f"Kokoro TTS returned unexpectedly small audio ({len(audio_bytes)} bytes)")
+        with open(raw_wav, "wb") as f:
+            f.write(audio_bytes)
+
+        # Convert 24kHz float32 WAV -> 44.1kHz PCM16 mono with gentle broadcast polish
         ff_cmd = [
             "ffmpeg", "-y", "-i", raw_wav,
-            "-af", "highpass=f=90,treble=g=2.5:f=3200,acompressor=threshold=-16dB:ratio=3:attack=5:release=60,silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse",
+            "-af", "highpass=f=75,acompressor=threshold=-18dB:ratio=2.4:attack=8:release=80,silenceremove=start_periods=1:start_threshold=-48dB,areverse,silenceremove=start_periods=1:start_threshold=-48dB,areverse",
             "-ar", str(SR), "-ac", "1", "-c:a", "pcm_s16le", out_wav,
         ]
         subprocess.run(ff_cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -321,11 +384,11 @@ def mix_episode_audio(voice_events, sfx_events, total_duration, out_wav, style="
             continue
         voice_track[pos:end] += samples[: end - pos]
 
-        # Duck music bed during speech with smooth 0.18s ramps
-        ramp = int(0.18 * SR)
+        # Duck music bed during speech with smooth 0.20s ramps
+        ramp = int(0.20 * SR)
         d_start = max(0, pos - ramp)
         d_end = min(n_total, end + ramp)
-        duck_level = 0.24
+        duck_level = 0.20
         duck_mask[pos:end] = np.minimum(duck_mask[pos:end], duck_level)
         if pos > d_start:
             ramp_down = np.linspace(1.0, duck_level, pos - d_start, dtype=np.float32)
@@ -340,7 +403,7 @@ def mix_episode_audio(voice_events, sfx_events, total_duration, out_wav, style="
     bed[:fade_in] *= np.linspace(0.0, 1.0, fade_in, dtype=np.float32)[:, None]
     bed[-fade_out:] *= np.linspace(1.0, 0.0, fade_out, dtype=np.float32)[:, None]
 
-    mix = bed * (0.42 * duck_mask[:, None])
+    mix = bed * (0.34 * duck_mask[:, None])
 
     # Overlay SFX
     for start_sec, kind in sfx_events:
@@ -348,11 +411,11 @@ def mix_episode_audio(voice_events, sfx_events, total_duration, out_wav, style="
         pos = int(start_sec * SR)
         end = min(n_total, pos + len(sfx))
         if end > pos:
-            mix[pos:end] += sfx[: end - pos] * 0.55
+            mix[pos:end] += sfx[: end - pos] * 0.48
 
     # Overlay voiceover centered
-    mix[:, 0] += voice_track * 0.92
-    mix[:, 1] += voice_track * 0.92
+    mix[:, 0] += voice_track * 0.96
+    mix[:, 1] += voice_track * 0.96
 
     # Soft limiter & normalize
     mix = np.tanh(mix * 1.05) * 0.92

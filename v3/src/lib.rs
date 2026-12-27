@@ -3,6 +3,7 @@
 const MAX_PARTICLES: usize = 4800;
 const MAX_SPARKS: usize = 1024;
 const MAX_RINGS: usize = 128;
+const MAX_TRAILS: usize = 512;
 const MAX_OBSTACLES: usize = 32;
 const MAX_PLAYERS: usize = 4;
 
@@ -25,6 +26,8 @@ struct Particle {
     alive: u8,
     encircled: f32,
     wall_pile: f32,
+    wall_nx: f32,
+    wall_nz: f32,
 }
 
 impl Particle {
@@ -40,6 +43,8 @@ impl Particle {
             alive: 0,
             encircled: 0.0,
             wall_pile: 0.0,
+            wall_nx: 0.0,
+            wall_nz: 0.0,
         }
     }
 }
@@ -105,6 +110,31 @@ impl Ring {
 }
 
 #[derive(Clone, Copy)]
+struct Trail {
+    x: f32,
+    z: f32,
+    radius: f32,
+    life: f32,
+    max_life: f32,
+    owner: u8,
+    kind: u8, // 0 = sand wake, 1 = crush scorch
+}
+
+impl Trail {
+    const fn zero() -> Self {
+        Self {
+            x: 0.0,
+            z: 0.0,
+            radius: 1.6,
+            life: 0.0,
+            max_life: 1.2,
+            owner: 0,
+            kind: 0,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 struct Obstacle {
     kind: u8, // 0 = box, 1 = cylinder
     x: f32,
@@ -151,10 +181,14 @@ struct Player {
     initial_sand: u32,
     clash_kills: u32,
     encircle_kills: u32,
+    wall_pin_kills: u32,
     max_dune_y: f32,
     encircled_now: u32,
-    cx: f32, // centroid x
-    cz: f32, // centroid z
+    cx: f32,
+    cz: f32,
+    enc_cx: f32, // centroid of currently encircled grains
+    enc_cz: f32,
+    enc_cy: f32,
 }
 
 impl Player {
@@ -174,10 +208,14 @@ impl Player {
             initial_sand: 0,
             clash_kills: 0,
             encircle_kills: 0,
+            wall_pin_kills: 0,
             max_dune_y: 0.0,
             encircled_now: 0,
             cx: 0.0,
             cz: 0.0,
+            enc_cx: 0.0,
+            enc_cz: 0.0,
+            enc_cy: 0.0,
         }
     }
 }
@@ -191,12 +229,14 @@ static mut SPARK_COUNT: usize = 0;
 static mut RINGS: [Ring; MAX_RINGS] = [Ring::zero(); MAX_RINGS];
 static mut RING_COUNT: usize = 0;
 
+static mut TRAILS: [Trail; MAX_TRAILS] = [Trail::zero(); MAX_TRAILS];
+static mut TRAIL_COUNT: usize = 0;
+
 static mut OBSTACLES: [Obstacle; MAX_OBSTACLES] = [Obstacle::zero(); MAX_OBSTACLES];
 static mut OBSTACLE_COUNT: usize = 0;
 
 static mut PLAYERS: [Player; MAX_PLAYERS] = [Player::zero(); MAX_PLAYERS];
 
-// Spatial hash linked list
 static mut GRID_HEAD: [i32; GRID_CELLS] = [-1; GRID_CELLS];
 static mut GRID_NEXT: [i32; MAX_PARTICLES] = [-1; MAX_PARTICLES];
 
@@ -210,15 +250,21 @@ static mut SPARK_RENDER_COUNT: u32 = 0;
 static mut RING_RENDER: [f32; MAX_RINGS * 8] = [0.0; MAX_RINGS * 8];
 static mut RING_RENDER_COUNT: u32 = 0;
 
+static mut TRAIL_RENDER: [f32; MAX_TRAILS * 8] = [0.0; MAX_TRAILS * 8];
+static mut TRAIL_RENDER_COUNT: u32 = 0;
+
 static mut OBSTACLE_RENDER: [f32; MAX_OBSTACLES * 8] = [0.0; MAX_OBSTACLES * 8];
-static mut PLAYER_INFO: [f32; MAX_PLAYERS * 12] = [0.0; MAX_PLAYERS * 12];
+// Stride 16 floats per player:
+// [active, team, is_ai, cursor_x, cursor_z, sand_count, initial_sand, clash_kills,
+//  encircle_kills, max_dune_y, alive, encircled_now, wall_pin_kills, enc_cx, enc_cy, enc_cz]
+static mut PLAYER_INFO: [f32; MAX_PLAYERS * 16] = [0.0; MAX_PLAYERS * 16];
 
 // Match state
-static mut MODE: u32 = 0; // 0=1v1, 1=3P FFA, 2=4P FFA, 3=2v2
-static mut DIFFICULTY: u32 = 1; // 0=Casual, 1=Tactical, 2=Ruthless
-static mut MATCH_STATE: u32 = 0; // 0=playing, 1=finished
+static mut MODE: u32 = 0;
+static mut DIFFICULTY: u32 = 1;
+static mut MATCH_STATE: u32 = 0;
 static mut WINNER_ID: i32 = -1;
-static mut WIN_REASON: u32 = 0; // 0=none, 1=annihilation, 2=time
+static mut WIN_REASON: u32 = 0;
 static mut MATCH_TIME: f32 = 0.0;
 static mut TIME_LIMIT: f32 = 180.0;
 static mut RNG_STATE: u32 = 0x12345678;
@@ -226,6 +272,7 @@ static mut RNG_STATE: u32 = 0x12345678;
 // Frame audio/juice telemetry
 static mut FRAME_CLASH_KILLS: u32 = 0;
 static mut FRAME_ENCIRCLE_KILLS: u32 = 0;
+static mut FRAME_WALL_PIN_KILLS: u32 = 0;
 static mut FRAME_AVG_SPEED: f32 = 0.0;
 static mut FRAME_SHAKE: f32 = 0.0;
 
@@ -310,8 +357,8 @@ fn build_map(map_id: u32) {
     unsafe {
         OBSTACLE_COUNT = 0;
     }
-    match map_id % 5 {
-        // 0: Twin Monoliths — dramatic desert canyon with twin massive obelisks & flank pillars
+    match map_id % 6 {
+        // 0: Twin Monoliths — massive desert obelisks & flank pillars
         0 => {
             add_box(-16.0, 0.0, 4.2, 12.0, 10.5, 0.0, 0);
             add_box(16.0, 0.0, 4.2, 12.0, 10.5, 0.0, 0);
@@ -349,7 +396,7 @@ fn build_map(map_id: u32) {
             add_cyl(0.0, 0.0, 4.0, 10.5, 2);
         }
         // 4: Sun Crucible — sunken temple ring with inner pillars & corner bastions
-        _ => {
+        4 => {
             add_box(-26.0, 0.0, 3.0, 10.0, 8.0, 0.0, 0);
             add_box(26.0, 0.0, 3.0, 10.0, 8.0, 0.0, 0);
             add_box(0.0, -20.0, 12.0, 2.8, 8.0, 0.0, 0);
@@ -359,9 +406,18 @@ fn build_map(map_id: u32) {
             add_cyl(-10.0, 8.0, 3.2, 10.0, 2);
             add_cyl(10.0, 8.0, 3.2, 10.0, 2);
         }
+        // 5: Obsidian Spire — central diamond citadel + 4 anvil wing walls built for monolith pinning!
+        _ => {
+            add_box(0.0, 0.0, 6.2, 6.2, 12.0, 0.785, 2);
+            add_box(-22.0, -13.0, 8.5, 2.6, 8.5, -0.45, 1);
+            add_box(22.0, -13.0, 8.5, 2.6, 8.5, 0.45, 1);
+            add_box(-22.0, 13.0, 8.5, 2.6, 8.5, 0.45, 1);
+            add_box(22.0, 13.0, 8.5, 2.6, 8.5, -0.45, 1);
+            add_cyl(0.0, -22.0, 3.2, 7.5, 0);
+            add_cyl(0.0, 22.0, 3.2, 7.5, 0);
+        }
     }
 
-    // Sync obstacle render buffer
     unsafe {
         for i in 0..OBSTACLE_COUNT {
             let o = OBSTACLES[i];
@@ -385,12 +441,12 @@ fn spawn_spark(x: f32, y: f32, z: f32, owner: u8, is_encircle: u8) {
         }
         let ang = rand_range(0.0, 6.283185);
         let spd = if is_encircle != 0 {
-            rand_range(5.0, 15.0)
+            rand_range(5.5, 16.5)
         } else {
             rand_range(2.5, 7.5)
         };
         let vy = if is_encircle != 0 {
-            rand_range(12.0, 24.0)
+            rand_range(13.0, 25.0)
         } else {
             rand_range(5.5, 11.0)
         };
@@ -430,23 +486,47 @@ fn spawn_ring(x: f32, y: f32, z: f32, owner: u8) {
             y: y + 0.35,
             z,
             radius: 0.7,
-            max_radius: rand_range(5.5, 9.0),
-            life: 0.55,
-            max_life: 0.55,
+            max_radius: rand_range(6.0, 9.8),
+            life: 0.58,
+            max_life: 0.58,
             owner,
         };
         RING_COUNT += 1;
     }
 }
 
-fn resolve_obstacle_collision(p: &mut Particle) -> bool {
+fn spawn_trail(x: f32, z: f32, owner: u8, kind: u8) {
+    unsafe {
+        let idx = if TRAIL_COUNT < MAX_TRAILS {
+            let i = TRAIL_COUNT;
+            TRAIL_COUNT += 1;
+            i
+        } else {
+            (next_u32() as usize) % MAX_TRAILS
+        };
+        let max_life = if kind == 1 { 1.45 } else { 0.85 };
+        TRAILS[idx] = Trail {
+            x,
+            z,
+            radius: if kind == 1 { rand_range(2.2, 3.6) } else { rand_range(1.5, 2.4) },
+            life: max_life,
+            max_life,
+            owner,
+            kind,
+        };
+    }
+}
+
+// Returns (hit, normal_x, normal_z) pointing OUT of the obstacle
+fn resolve_obstacle_collision(p: &mut Particle) -> (bool, f32, f32) {
     let mut hit = false;
+    let mut out_nx = 0.0_f32;
+    let mut out_nz = 0.0_f32;
     let pad = 0.55;
     unsafe {
         for oi in 0..OBSTACLE_COUNT {
             let o = OBSTACLES[oi];
             if o.kind == 1 {
-                // Cylinder
                 let dx = p.x - o.x;
                 let dz = p.z - o.z;
                 let r = o.hx + pad;
@@ -468,9 +548,10 @@ fn resolve_obstacle_collision(p: &mut Particle) -> bool {
                     p.vx *= 0.95;
                     p.vz *= 0.95;
                     hit = true;
+                    out_nx = nx;
+                    out_nz = nz;
                 }
             } else {
-                // Oriented Box
                 let rx = p.x - o.x;
                 let rz = p.z - o.z;
                 let lx = rx * o.cos_r + rz * o.sin_r;
@@ -487,7 +568,6 @@ fn resolve_obstacle_collision(p: &mut Particle) -> bool {
                         let s = if lz >= 0.0 { 1.0 } else { -1.0 };
                         (0.0, s, lx, s * ez)
                     };
-                    // Transform back to world space
                     p.x = o.x + push_lx * o.cos_r - push_lz * o.sin_r;
                     p.z = o.z + push_lx * o.sin_r + push_lz * o.cos_r;
 
@@ -501,11 +581,13 @@ fn resolve_obstacle_collision(p: &mut Particle) -> bool {
                     p.vx *= 0.95;
                     p.vz *= 0.95;
                     hit = true;
+                    out_nx = nx;
+                    out_nz = nz;
                 }
             }
         }
     }
-    hit
+    (hit, out_nx, out_nz)
 }
 
 fn is_point_inside_obstacle(x: f32, z: f32, pad: f32) -> bool {
@@ -535,10 +617,8 @@ fn is_point_inside_obstacle(x: f32, z: f32, pad: f32) -> bool {
 
 #[inline]
 fn octant_from_vec(dx: f32, dz: f32) -> u8 {
-    // Fast 8-sector classification without atan2
     let ax = dx.abs();
     let az = dz.abs();
-    // tan(22.5 deg) ~= 0.4142
     if ax > az * 2.4142 {
         if dx >= 0.0 { 0 } else { 4 }
     } else if az > ax * 2.4142 {
@@ -556,13 +636,13 @@ fn update_ai(dt: f32) {
     unsafe {
         let speed = match DIFFICULTY {
             0 => 22.0,
-            1 => 34.0,
-            _ => 48.0,
+            1 => 35.0,
+            _ => 50.0,
         };
         let flank_aggr = match DIFFICULTY {
             0 => 0.45,
-            1 => 0.85,
-            _ => 1.25,
+            1 => 0.90,
+            _ => 1.30,
         };
 
         for pi in 0..MAX_PLAYERS {
@@ -571,7 +651,6 @@ fn update_ai(dt: f32) {
                 continue;
             }
 
-            // Pick best enemy target (closest / vulnerable)
             let mut best_target: i32 = -1;
             let mut best_score = 1e9_f32;
             for ej in 0..MAX_PLAYERS {
@@ -582,7 +661,6 @@ fn update_ai(dt: f32) {
                 let dx = e.cx - p.cx;
                 let dz = e.cz - p.cz;
                 let dist = (dx * dx + dz * dz).sqrt();
-                // Prefer closer and slightly smaller clusters to encircle & finish
                 let score = dist + (e.sand_count as f32) * 0.015;
                 if score < best_score {
                     best_score = score;
@@ -604,7 +682,6 @@ fn update_ai(dt: f32) {
                 }
             }
 
-            // Vector from own sand centroid to enemy centroid
             let dx = e.cx - p.cx;
             let dz = e.cz - p.cz;
             let dist = (dx * dx + dz * dz).sqrt().max(0.01);
@@ -613,7 +690,6 @@ fn update_ai(dt: f32) {
             let perp_x = -dir_z * flank_dir;
             let perp_z = dir_x * flank_dir;
 
-            // In 2v2, coordinate opposite flank from teammate!
             let mut ally_offset_x = 0.0;
             let mut ally_offset_z = 0.0;
             if MODE == 3 {
@@ -622,37 +698,26 @@ fn update_ai(dt: f32) {
                         let adx = e.cx - PLAYERS[aj].cx;
                         let adz = e.cz - PLAYERS[aj].cz;
                         let ad = (adx * adx + adz * adz).sqrt().max(1.0);
-                        // Push to opposite side of enemy from teammate for pincer encirclement!
-                        ally_offset_x = (adx / ad) * 10.0;
-                        ally_offset_z = (adz / ad) * 10.0;
+                        ally_offset_x = (adx / ad) * 10.5;
+                        ally_offset_z = (adz / ad) * 10.5;
                     }
                 }
             }
 
-            // Tactical cycle:
-            // When far or in sweep phase: orbit wide around enemy to wrap around their flank
-            // When close & wrapping: spiral tightly through/behind enemy to crush from outside
             let cycle = phase.sin();
             let mut goal_x;
             let mut goal_z;
             if dist > 22.0 {
-                // Approach with wide flanking curve so sand wraps around monoliths naturally
                 let swing = 14.0 * flank_aggr * cycle;
                 goal_x = e.cx + perp_x * swing + ally_offset_x;
                 goal_z = e.cz + perp_z * swing + ally_offset_z;
             } else {
-                // Encirclement orbit: sweep around enemy centroid and tighten!
-                let orbit_r = if cycle > 0.25 {
-                    4.0 // tighten in to crush!
-                } else {
-                    11.5 * flank_aggr // wrap around outside
-                };
+                let orbit_r = if cycle > 0.22 { 3.8 } else { 11.5 * flank_aggr };
                 let ang = phase * 1.45 * flank_dir;
                 goal_x = e.cx + ang.cos() * orbit_r + ally_offset_x * 0.5;
                 goal_z = e.cz + ang.sin() * orbit_r + ally_offset_z * 0.5;
             }
 
-            // If AI's sand is heavily trapped behind an obstacle (centroid far from cursor), sweep laterally to spill around
             let cdx = p.cursor_x - p.cx;
             let cdz = p.cursor_z - p.cz;
             if cdx * cdx + cdz * cdz > 28.0 * 28.0 {
@@ -704,18 +769,20 @@ pub extern "C" fn init_match(
         PARTICLE_COUNT = 0;
         SPARK_COUNT = 0;
         RING_COUNT = 0;
+        TRAIL_COUNT = 0;
         FRAME_CLASH_KILLS = 0;
         FRAME_ENCIRCLE_KILLS = 0;
+        FRAME_WALL_PIN_KILLS = 0;
         FRAME_AVG_SPEED = 0.0;
         FRAME_SHAKE = 0.0;
 
         build_map(map_id);
 
         let num_players: usize = match mode {
-            0 => 2, // 1v1
-            1 => 3, // 3P FFA
-            2 => 4, // 4P FFA
-            _ => 4, // 2v2 Teams
+            0 => 2,
+            1 => 3,
+            2 => 4,
+            _ => 4,
         };
 
         let sand_per_player: usize = match num_players {
@@ -730,7 +797,6 @@ pub extern "C" fn init_match(
             _ => [(-38.0, -20.0), (38.0, 20.0), (-38.0, 20.0), (38.0, -20.0)],
         };
 
-        // In 2v2: Team 0 = P0 & P2 (left side), Team 1 = P1 & P3 (right side)
         let teams: [u8; 4] = if mode == 3 {
             [0, 1, 0, 1]
         } else {
@@ -756,7 +822,6 @@ pub extern "C" fn init_match(
                 PLAYERS[pi].ai_timer = rand_range(1.5, 3.5);
                 PLAYERS[pi].ai_flank_dir = if (pi & 1) == 0 { 1.0 } else { -1.0 };
 
-                // Spawn sand cluster in a clean circular dune
                 for _ in 0..sand_per_player {
                     if PARTICLE_COUNT >= MAX_PARTICLES {
                         break;
@@ -785,6 +850,8 @@ pub extern "C" fn init_match(
                         alive: 1,
                         encircled: 0.0,
                         wall_pile: 0.0,
+                        wall_nx: 0.0,
+                        wall_nz: 0.0,
                     };
                     PARTICLE_COUNT += 1;
                 }
@@ -824,7 +891,6 @@ pub extern "C" fn move_cursor_delta(player: u32, dx: f32, dz: f32) {
 
 fn sync_render_buffers() {
     unsafe {
-        // Particles
         let mut out_idx: usize = 0;
         for i in 0..PARTICLE_COUNT {
             let p = PARTICLES[i];
@@ -840,12 +906,11 @@ fn sync_render_buffers() {
             PARTICLE_RENDER[base + 4] = clamp(p.hp * 0.01, 0.0, 1.0);
             PARTICLE_RENDER[base + 5] = p.encircled;
             PARTICLE_RENDER[base + 6] = clamp(spd / 30.0, 0.0, 1.0);
-            PARTICLE_RENDER[base + 7] = 0.56 + (p.y * 0.035).min(0.22);
+            PARTICLE_RENDER[base + 7] = 0.50 + (p.y * 0.032).min(0.20);
             out_idx += 1;
         }
         PARTICLE_RENDER_COUNT = out_idx as u32;
 
-        // Sparks
         for i in 0..SPARK_COUNT {
             let s = SPARKS[i];
             let base = i * 8;
@@ -860,7 +925,6 @@ fn sync_render_buffers() {
         }
         SPARK_RENDER_COUNT = SPARK_COUNT as u32;
 
-        // Shockwave rings
         for i in 0..RING_COUNT {
             let r = RINGS[i];
             let base = i * 8;
@@ -875,10 +939,23 @@ fn sync_render_buffers() {
         }
         RING_RENDER_COUNT = RING_COUNT as u32;
 
-        // Player info
+        for i in 0..TRAIL_COUNT {
+            let t = TRAILS[i];
+            let base = i * 8;
+            TRAIL_RENDER[base] = t.x;
+            TRAIL_RENDER[base + 1] = t.z;
+            TRAIL_RENDER[base + 2] = t.radius;
+            TRAIL_RENDER[base + 3] = t.owner as f32;
+            TRAIL_RENDER[base + 4] = clamp(t.life / t.max_life, 0.0, 1.0);
+            TRAIL_RENDER[base + 5] = t.kind as f32;
+            TRAIL_RENDER[base + 6] = 0.0;
+            TRAIL_RENDER[base + 7] = 0.0;
+        }
+        TRAIL_RENDER_COUNT = TRAIL_COUNT as u32;
+
         for pi in 0..MAX_PLAYERS {
             let p = PLAYERS[pi];
-            let base = pi * 12;
+            let base = pi * 16;
             PLAYER_INFO[base] = p.active as f32;
             PLAYER_INFO[base + 1] = p.team as f32;
             PLAYER_INFO[base + 2] = p.is_ai as f32;
@@ -891,6 +968,10 @@ fn sync_render_buffers() {
             PLAYER_INFO[base + 9] = p.max_dune_y;
             PLAYER_INFO[base + 10] = p.alive as f32;
             PLAYER_INFO[base + 11] = p.encircled_now as f32;
+            PLAYER_INFO[base + 12] = p.wall_pin_kills as f32;
+            PLAYER_INFO[base + 13] = p.enc_cx;
+            PLAYER_INFO[base + 14] = p.enc_cy;
+            PLAYER_INFO[base + 15] = p.enc_cz;
         }
     }
 }
@@ -901,9 +982,10 @@ pub extern "C" fn step(dt_in: f32) {
     unsafe {
         FRAME_CLASH_KILLS = 0;
         FRAME_ENCIRCLE_KILLS = 0;
+        FRAME_WALL_PIN_KILLS = 0;
         FRAME_SHAKE *= 0.85;
 
-        // Update FX even after match ends so victory sparks finish cleanly
+        // Update Sparks
         let mut si = 0;
         while si < SPARK_COUNT {
             let mut s = SPARKS[si];
@@ -927,6 +1009,7 @@ pub extern "C" fn step(dt_in: f32) {
             si += 1;
         }
 
+        // Update Rings
         let mut ri = 0;
         while ri < RING_COUNT {
             let mut r = RINGS[ri];
@@ -940,6 +1023,20 @@ pub extern "C" fn step(dt_in: f32) {
             r.radius = 0.7 + (r.max_radius - 0.7) * (1.0 - (1.0 - t) * (1.0 - t));
             RINGS[ri] = r;
             ri += 1;
+        }
+
+        // Update Floor Trails & Scorch marks
+        let mut ti = 0;
+        while ti < TRAIL_COUNT {
+            let mut tr = TRAILS[ti];
+            tr.life -= dt;
+            if tr.life <= 0.0 {
+                TRAIL_COUNT -= 1;
+                TRAILS[ti] = TRAILS[TRAIL_COUNT];
+                continue;
+            }
+            TRAILS[ti] = tr;
+            ti += 1;
         }
 
         if MATCH_STATE != 0 {
@@ -966,18 +1063,20 @@ pub extern "C" fn step(dt_in: f32) {
             GRID_HEAD[cell] = i as i32;
         }
 
-        // Reset per-frame player accumulators
         let mut sum_x = [0.0_f32; MAX_PLAYERS];
         let mut sum_z = [0.0_f32; MAX_PLAYERS];
         let mut cnt = [0_u32; MAX_PLAYERS];
         let mut enc_now = [0_u32; MAX_PLAYERS];
+        let mut enc_sx = [0.0_f32; MAX_PLAYERS];
+        let mut enc_sy = [0.0_f32; MAX_PLAYERS];
+        let mut enc_sz = [0.0_f32; MAX_PLAYERS];
         let mut total_speed = 0.0_f32;
         let mut total_alive = 0_u32;
 
-        // 2. Particle simulation: DIRECT CURSOR PULL (NO PATHFINDING) + granular pressure + 3D mounding + combat/encirclement
+        // 2. Particle simulation: DIRECT CURSOR PULL (ZERO PATHFINDING) + 3D mounding + wall-pin & encirclement
         let r_sep: f32 = 1.62;
         let r_sep2: f32 = r_sep * r_sep;
-        let r_combat: f32 = 2.65;
+        let r_combat: f32 = 2.68;
         let r_combat2: f32 = r_combat * r_combat;
 
         for i in 0..PARTICLE_COUNT {
@@ -988,11 +1087,10 @@ pub extern "C" fn step(dt_in: f32) {
             let owner = p.owner as usize;
             let my_team = PLAYERS[owner].team;
 
-            // Direct attraction straight toward player's cursor — ZERO pathfinding!
+            // Direct attraction straight toward player's cursor — STRICTLY NO PATHFINDING!
             let cdx = PLAYERS[owner].cursor_x - p.x;
             let cdz = PLAYERS[owner].cursor_z - p.z;
-            let cdist2 = cdx * cdx + cdz * cdz;
-            let cdist = cdist2.sqrt();
+            let cdist = (cdx * cdx + cdz * cdz).sqrt();
             if cdist > 0.25 {
                 let pull = if cdist < 3.5 {
                     46.0 * (cdist / 3.5)
@@ -1003,7 +1101,6 @@ pub extern "C" fn step(dt_in: f32) {
                 p.vz += (cdz / cdist) * pull * dt;
             }
 
-            // Spatial grid 3x3 neighbor scan
             let gx = clamp(((p.x + HALF_W) / CELL_SIZE) as i32 as f32, 0.0, (GRID_W - 1) as f32) as i32;
             let gz = clamp(((p.z + HALF_D) / CELL_SIZE) as i32 as f32, 0.0, (GRID_H - 1) as f32) as i32;
 
@@ -1012,6 +1109,7 @@ pub extern "C" fn step(dt_in: f32) {
             let mut density = 0.0_f32;
             let mut enemy_octants: u8 = 0;
             let mut enemy_count: u32 = 0;
+            let mut friendly_count: u32 = 0;
             let mut attacker: u8 = p.owner;
 
             for dz_c in -1..=1 {
@@ -1046,7 +1144,6 @@ pub extern "C" fn step(dt_in: f32) {
                             if d2 < r_sep2 {
                                 let d = d2.sqrt().max(0.05);
                                 let push = 1.0 - d / r_sep;
-                                // Granular volume separation
                                 let strength = if q_team == my_team { 30.0 } else { 18.0 };
                                 sep_x += (dx / d) * push * strength;
                                 sep_z += (dz / d) * push * strength;
@@ -1055,11 +1152,12 @@ pub extern "C" fn step(dt_in: f32) {
                                 density += 0.22;
                             }
                             if q_team != my_team {
-                                // Direction FROM p TO q
                                 let oct = octant_from_vec(-dx, -dz);
                                 enemy_octants |= 1 << oct;
                                 enemy_count += 1;
                                 attacker = q.owner;
+                            } else {
+                                friendly_count += 1;
                             }
                         }
                     }
@@ -1069,7 +1167,6 @@ pub extern "C" fn step(dt_in: f32) {
             p.vx += sep_x * dt;
             p.vz += sep_z * dt;
 
-            // Granular damping & speed limit
             let drag = 1.0 - 2.65 * dt;
             p.vx *= drag;
             p.vz *= drag;
@@ -1080,72 +1177,105 @@ pub extern "C" fn step(dt_in: f32) {
                 p.vz *= s;
             }
 
-            // Integrate XZ
             p.x += p.vx * dt;
             p.z += p.vz * dt;
 
-            // Arena walls
+            // Arena walls & 3D monolith collisions (tracking wall normal for Anvil Wall-Pin!)
             let mut wall_hit = false;
+            let mut wnx = 0.0_f32;
+            let mut wnz = 0.0_f32;
+
             if p.x < -HALF_W + 0.8 {
                 p.x = -HALF_W + 0.8;
                 if p.vx < 0.0 { p.vx = -p.vx * 0.2; }
-                wall_hit = true;
+                wall_hit = true; wnx = 1.0; wnz = 0.0;
             } else if p.x > HALF_W - 0.8 {
                 p.x = HALF_W - 0.8;
                 if p.vx > 0.0 { p.vx = -p.vx * 0.2; }
-                wall_hit = true;
+                wall_hit = true; wnx = -1.0; wnz = 0.0;
             }
             if p.z < -HALF_D + 0.8 {
                 p.z = -HALF_D + 0.8;
                 if p.vz < 0.0 { p.vz = -p.vz * 0.2; }
-                wall_hit = true;
+                wall_hit = true; wnx = 0.0; wnz = 1.0;
             } else if p.z > HALF_D - 0.8 {
                 p.z = HALF_D - 0.8;
                 if p.vz > 0.0 { p.vz = -p.vz * 0.2; }
-                wall_hit = true;
+                wall_hit = true; wnx = 0.0; wnz = -1.0;
             }
 
-            // 3D obstacle collisions
-            if resolve_obstacle_collision(&mut p) {
+            let (obs_hit, onx, onz) = resolve_obstacle_collision(&mut p);
+            if obs_hit {
                 wall_hit = true;
+                wnx = onx;
+                wnz = onz;
             }
 
             if wall_hit {
-                p.wall_pile = (p.wall_pile + dt * 4.5).min(1.6);
+                p.wall_pile = (p.wall_pile + dt * 5.0).min(1.8);
+                p.wall_nx = wnx;
+                p.wall_nz = wnz;
             } else {
-                p.wall_pile = (p.wall_pile - dt * 2.5).max(0.0);
+                p.wall_pile = (p.wall_pile - dt * 2.4).max(0.0);
             }
 
-            // 3D Sand Mounding Height (rises when dense or banked against monolith walls!)
-            let target_y = clamp((density - 0.9).max(0.0) * 0.42 + p.wall_pile * 0.85, 0.28, 6.2);
+            // 3D Sand Mounding Height
+            let target_y = clamp((density - 0.85).max(0.0) * 0.44 + p.wall_pile * 0.92, 0.26, 6.4);
             p.y += (target_y - p.y) * clamp(9.0 * dt, 0.0, 1.0);
             if p.y > PLAYERS[owner].max_dune_y {
                 PLAYERS[owner].max_dune_y = p.y;
             }
 
-            // Combat & Encirclement damage
-            if enemy_count > 0 {
-                let oct_count = enemy_octants.count_ones();
-                let has_opposite = (enemy_octants & enemy_octants.rotate_left(4)) != 0;
-                let has_wide = (enemy_octants & enemy_octants.rotate_left(3)) != 0;
+            // Emit glowing sand wake trails when fast-moving dunes sweep across the floor
+            if spd2 > 140.0 && (next_u32() & 255) == 0 {
+                spawn_trail(p.x, p.z, p.owner, 0);
+            }
 
-                let (dps, enc_lvl) = if oct_count >= 4 || (has_opposite && enemy_count >= 4) {
-                    // FULL ENCIRCLEMENT CRUSH (~6x faster!)
-                    (130.0 + (enemy_count.min(12) as f32) * 16.0, 1.0_f32)
-                } else if oct_count >= 3 || (has_wide && enemy_count >= 3) || has_opposite {
-                    // FLANKED / PARTIAL ENCIRCLEMENT (~3.5x faster!)
-                    (68.0 + (enemy_count.min(10) as f32) * 9.0, 0.65_f32)
+            // Combat, Encirclement & Monolith Wall-Pin Anvil Bonus!
+            if enemy_count > 0 {
+                let mut blocked_octants = enemy_octants;
+                let mut is_wall_pinned = false;
+
+                // If grain is pressed against a monolith/wall, the barrier blocks 3 escape octants behind it!
+                if p.wall_pile > 0.22 && (p.wall_nx * p.wall_nx + p.wall_nz * p.wall_nz) > 0.2 {
+                    let wall_dir_oct = octant_from_vec(-p.wall_nx, -p.wall_nz);
+                    let w_mask: u8 = (1 << wall_dir_oct)
+                        | (1 << ((wall_dir_oct + 1) & 7))
+                        | (1 << ((wall_dir_oct + 7) & 7));
+                    blocked_octants |= w_mask;
+                    is_wall_pinned = true;
+                }
+
+                let oct_count = blocked_octants.count_ones();
+                let enemy_oct_count = enemy_octants.count_ones();
+                let has_opposite = (blocked_octants & blocked_octants.rotate_left(4)) != 0;
+                let has_wide = (blocked_octants & blocked_octants.rotate_left(3)) != 0;
+                // Outer-ring dominance check prevents simultaneous mutual meltdowns in equal head-on scrums
+                let outnumbered = enemy_count * 4 >= friendly_count * 3 || enemy_oct_count >= 4;
+
+                let (dps, enc_lvl) = if (oct_count >= 5 && enemy_oct_count >= 2)
+                    || (oct_count >= 4 && outnumbered)
+                    || (has_opposite && enemy_count >= 4 && outnumbered)
+                {
+                    // FULL ENCIRCLEMENT OR MONOLITH ANVIL CRUSH (~6x–6.5x DPS!)
+                    let bonus = if is_wall_pinned { 1.15 } else { 1.0 };
+                    ((132.0 + (enemy_count.min(12) as f32) * 16.0) * bonus, 1.0_f32)
+                } else if (oct_count >= 3 && outnumbered) || (has_wide && enemy_count >= 3 && outnumbered) || (is_wall_pinned && has_opposite && enemy_count >= 2) {
+                    // PARTIAL FLANK / PINCH (~3.3x DPS)
+                    (66.0 + (enemy_count.min(10) as f32) * 8.5, 0.65_f32)
                 } else {
-                    // DIRECT CLASH
-                    (20.0 + (enemy_count.min(6) as f32) * 3.5, 0.0_f32)
+                    // DIRECT HEAD-ON CLASH
+                    (20.0 + (enemy_count.min(6) as f32) * 3.2, 0.0_f32)
                 };
 
                 p.hp -= dps * dt;
                 p.encircled = p.encircled * 0.7 + enc_lvl * 0.3;
                 if enc_lvl >= 0.5 {
                     enc_now[owner] += 1;
-                    // Lift & jitter slightly when being crushed from outside
-                    p.y += 1.6 * dt;
+                    enc_sx[owner] += p.x;
+                    enc_sy[owner] += p.y;
+                    enc_sz[owner] += p.z;
+                    p.y += 1.7 * dt;
                 }
 
                 if p.hp <= 0.0 {
@@ -1154,12 +1284,16 @@ pub extern "C" fn step(dt_in: f32) {
                     if enc_lvl >= 0.5 {
                         PLAYERS[att].encircle_kills += 1;
                         FRAME_ENCIRCLE_KILLS += 1;
-                        FRAME_SHAKE = (FRAME_SHAKE + 0.06).min(1.0);
-                        // Dramatic 3D encirclement eruption!
+                        if is_wall_pinned {
+                            PLAYERS[att].wall_pin_kills += 1;
+                            FRAME_WALL_PIN_KILLS += 1;
+                        }
+                        FRAME_SHAKE = (FRAME_SHAKE + 0.065).min(1.0);
                         spawn_spark(p.x, p.y, p.z, p.owner, 1);
                         spawn_spark(p.x, p.y, p.z, attacker, 1);
                         if (next_u32() & 3) == 0 {
                             spawn_ring(p.x, p.y, p.z, attacker);
+                            spawn_trail(p.x, p.z, attacker, 1);
                         }
                     } else {
                         PLAYERS[att].clash_kills += 1;
@@ -1171,7 +1305,6 @@ pub extern "C" fn step(dt_in: f32) {
                 }
             } else {
                 p.encircled *= 0.85;
-                // Slow regen when out of combat so minor grazes recover
                 if p.hp < 100.0 {
                     p.hp = (p.hp + 4.0 * dt).min(100.0);
                 }
@@ -1193,13 +1326,18 @@ pub extern "C" fn step(dt_in: f32) {
             0.0
         };
 
-        // Update player stats & centroids
         for pi in 0..MAX_PLAYERS {
             if PLAYERS[pi].active == 0 {
                 continue;
             }
             PLAYERS[pi].sand_count = cnt[pi];
             PLAYERS[pi].encircled_now = enc_now[pi];
+            if enc_now[pi] > 0 {
+                let n = enc_now[pi] as f32;
+                PLAYERS[pi].enc_cx = enc_sx[pi] / n;
+                PLAYERS[pi].enc_cy = enc_sy[pi] / n;
+                PLAYERS[pi].enc_cz = enc_sz[pi] / n;
+            }
             if cnt[pi] > 0 {
                 PLAYERS[pi].cx = sum_x[pi] / (cnt[pi] as f32);
                 PLAYERS[pi].cz = sum_z[pi] / (cnt[pi] as f32);
@@ -1209,7 +1347,6 @@ pub extern "C" fn step(dt_in: f32) {
             }
         }
 
-        // Check win conditions
         check_win_condition();
         sync_render_buffers();
     }
@@ -1218,7 +1355,6 @@ pub extern "C" fn step(dt_in: f32) {
 fn check_win_condition() {
     unsafe {
         if MODE == 3 {
-            // 2v2 Teams: Team 0 vs Team 1
             let mut t0 = 0_u32;
             let mut t1 = 0_u32;
             for pi in 0..MAX_PLAYERS {
@@ -1242,7 +1378,6 @@ fn check_win_condition() {
                 WINNER_ID = if t0 > t1 { 0 } else if t1 > t0 { 1 } else { -1 };
             }
         } else {
-            // FFA / 1v1
             let mut alive_count = 0_u32;
             let mut last_alive: i32 = -1;
             for pi in 0..MAX_PLAYERS {
@@ -1292,6 +1427,10 @@ pub extern "C" fn get_ring_ptr() -> *const f32 { unsafe { RING_RENDER.as_ptr() }
 #[no_mangle]
 pub extern "C" fn get_ring_count() -> u32 { unsafe { RING_RENDER_COUNT } }
 #[no_mangle]
+pub extern "C" fn get_trail_ptr() -> *const f32 { unsafe { TRAIL_RENDER.as_ptr() } }
+#[no_mangle]
+pub extern "C" fn get_trail_count() -> u32 { unsafe { TRAIL_RENDER_COUNT } }
+#[no_mangle]
 pub extern "C" fn get_obstacle_ptr() -> *const f32 { unsafe { OBSTACLE_RENDER.as_ptr() } }
 #[no_mangle]
 pub extern "C" fn get_obstacle_count() -> u32 { unsafe { OBSTACLE_COUNT as u32 } }
@@ -1315,6 +1454,8 @@ pub extern "C" fn get_time_remaining() -> f32 {
 pub extern "C" fn get_frame_clash_kills() -> u32 { unsafe { FRAME_CLASH_KILLS } }
 #[no_mangle]
 pub extern "C" fn get_frame_encircle_kills() -> u32 { unsafe { FRAME_ENCIRCLE_KILLS } }
+#[no_mangle]
+pub extern "C" fn get_frame_wall_pin_kills() -> u32 { unsafe { FRAME_WALL_PIN_KILLS } }
 #[no_mangle]
 pub extern "C" fn get_frame_avg_speed() -> f32 { unsafe { FRAME_AVG_SPEED } }
 #[no_mangle]

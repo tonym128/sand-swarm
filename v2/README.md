@@ -1,20 +1,21 @@
 # v2 — PRISM SANDS
 
-**2.5D Lit & Shaded Crystal-Sand Swarm Battleground** powered by a **C++17 WebAssembly** physics core (`em++`) and a custom **WebGL2** multi-pass shader renderer.
+**2.5D Lit & Shaded Crystal-Sand Swarm Battleground** powered by a **C++17 WebAssembly** physics core (`em++`) and a pre-baked **WebGL2** multi-pass shader renderer.
 
 ## Concept & Creative Identity
 
 - **2.5D Lit & Shaded Visuals:** Every sand grain is rendered as an instanced 2.5D elevated crystal bead with spherical normal shading, directional specular highlights, grounded drop shadows, and dynamic Z-height piling when pressed against barriers.
-- **Analytical Prism Shadows & Monoliths:** Arena obstacles are rendered as 2.5D extruded obsidian crystal monoliths casting real-time analytical soft shadows onto the arena floor, paired with persistent glowing sand trails.
+- **Pre-Baked Analytical Prism Shadows & Monoliths:** Arena floors, analytical soft shadows, and 2.5D extruded obsidian crystal monoliths are pre-baked into offscreen WebGL2 FBO textures on arena load/resize, delivering commercial-grade lighting at ultra-high framerates even on software/integrated GPUs.
 - **Authentic Direct-Pull Physics (Zero Particle Pathfinding):** Sand grains accelerate strictly toward their player's cursor with zero pathfinding or obstacle-avoidance steering. Crowded grains physically push, pile up, and spill around monolith corners.
-- **Outside-In Encirclement Crushing:** Each grain tracks enemy contact across 8 angular sectors (plus wall-pinning). Direct clashes deal steady damage, while surrounding enemy clusters from 3+ angles ramps damage up to **9.5×**, heating trapped grains incandescent white-hot with pulsing overload rings and plasma burst sparks.
+- **Outside-In Encirclement & Wall-Pin Crushing:** Each grain tracks enemy contact across 8 angular sectors (plus wall-pinning). Direct clashes deal steady damage, while surrounding enemy clusters from 3+ angles ramps damage up to **9.5×**, heating trapped grains incandescent white-hot with pulsing overload rings, floating `×4 / ×6.5 / ×9.5` & `WALL PIN!` callouts, expanding prism shockwaves, and plasma burst sparks.
 - **Procedural Web Audio:** Zero-asset Web Audio synthesizer for crystalline clash pops, rising encirclement harmonic hum, and match fanfare.
 
 ## Modes & Arenas
 
 - **Modes:** `1v1 Duel`, `3P FFA`, `4P FFA`, and `2v2 Teams`
-- **Arenas:** *Prism Split*, *Hourglass Gorge*, *Citadel Ring*, *Twin Pillars*, and *Shattered Labyrinth*
-- **Single-Player Loop:** Mode, Arena, & AI Difficulty (`Chill`, `Tactical`, `Apex`) -> Live HUD -> Victory/Defeat stats (with Encirclement % and local win streak / arena progression) -> Rematch / Next Arena.
+- **Arenas (6 Maps):** *Prism Split*, *Hourglass Gorge*, *Citadel Ring*, *Twin Pillars*, *Shattered Labyrinth*, and *Prism Crucible*
+- **Match Timers:** `2:00 Blitz`, `2:30 Standard`, `4:00 Epic`
+- **Single-Player Loop:** Mode, Arena, Timer, & AI Difficulty (`Chill`, `Tactical`, `Apex`) -> Live HUD -> Victory/Defeat stats (with Encirclement % and local win streak / arena star progression) -> Rematch / Next Arena.
 - **Multiplayer Loop (Local 2P–4P):** Toggle any slot between Human & AI, live shared-screen combat, session win scoreboard, and instant Rematch.
 
 ## Controls
@@ -31,13 +32,20 @@
 ## Tech Stack & Build
 
 - **Simulation Core:** `src/sim.cpp` compiled via Emscripten (`em++ -O3 -std=c++17`) to `prism_sands.wasm` + `prism_sands.js` (zero-copy `HEAPF32` transfer to WebGL2).
-- **Renderer:** `js/renderer.js` (WebGL2 instanced rendering, trail FBOs, analytical SDF monoliths & shadows).
+- **Renderer:** `js/renderer.js` (WebGL2 static FBO baking, instanced 2.5D beads, half-res trail FBOs, pull tethers, expanding shockwaves).
 - **Audio:** `js/audio.js` (procedural Web Audio API).
 - **Build:** Run `./build.sh` inside `v2/`.
 - **Offline Ready:** Zero external CDN dependencies.
 
-## Round 1 Notes
+## Changelog
 
-- Implemented complete C++17 WASM simulation core with spatial-hash O(N) grain physics, 8-sector encirclement + wall-pinning multiplier, cursor-level tactical flanking AI, and 5 distinct obstacle arenas.
-- Built 5-pass WebGL2 2.5D lit & shaded renderer with analytical obstacle shadows, persistent sand trails, encirclement hotspot rings, and plasma sparks.
-- Built complete Single-Player and Local Multiplayer game loops, procedural Web Audio SFX, and `window.__SAND_SWARM__` automation hook.
+### Round 2 — "Unleash the Ferrari"
+- **10×+ Performance Breakthrough (Pre-Baked Static FBOs):** Eliminated per-frame fullscreen 32-obstacle SDF loops by pre-baking arena floor lighting, analytical soft shadows, and 2.5D extruded prism monoliths into cached WebGL2 FBO textures on arena load/resize, plus added an `FX: Ultra / Fast` toggle.
+- **100% Honest Unclamped FPS Telemetry:** Removed the 20-FPS floor clamp from the FPS counter; FPS now measures true unclamped frame time while keeping physics `simDt` safely clamped.
+- **Full-Bleed 16:9 Arena (`1280×720`):** Eliminated side letterboxing on `16:9` displays and added a 6th tactical arena (*Prism Crucible*) built for wall-pin encirclements.
+- **Live Combat Juice & Readability:** Added floating on-canvas `×4 / ×6.5 / ×9.5 CRUSH!` and `WALL PIN!` hotspot callouts, WASM-driven expanding prism shatter shockwaves + camera zoom punch on big crushes and eliminations, and subtle swarm-to-cursor pull tether beams.
+- **2v2 HUD & Victory Polish:** Added aggregate `TEAM 1` vs `TEAM 2` live totals in the 2v2 HUD, fixed the Team 2 victory title color (Amber instead of Crimson), and added `2:00 / 2:30 / 4:00` match timer presets.
+
+### Round 1 — Initial Release
+- Implemented C++17 WASM simulation core with spatial-hash O(N) grain physics, 8-sector + wall-pinning encirclement multiplier, cursor-level flanking AI, and 5 obstacle arenas.
+- Built WebGL2 2.5D lit & shaded renderer, procedural Web Audio SFX, SP/MP game loops, and `window.__SAND_SWARM__` hook.

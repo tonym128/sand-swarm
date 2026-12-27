@@ -1,0 +1,40 @@
+{
+  "entry": "v2",
+  "round": "02",
+  "outDir": "media/round-02/captures",
+  "reportFile": "v2-report.json",
+  "steps": [
+    { "action": "navigate", "url": "/v2/index.html", "waitMs": 1800, "label": "load-title" },
+    { "action": "screenshot", "file": "v2-title.png", "label": "title-screen" },
+    { "action": "clickSelector", "selector": "#tab-mp", "waitMs": 450, "label": "open-mp-tab" },
+    { "action": "screenshot", "file": "v2-mp-setup.png", "label": "mp-setup" },
+    { "action": "clickSelector", "selector": "#btn-start", "waitMs": 700, "label": "start-mp-match" },
+    { "action": "maneuver", "durationMs": 3200, "withKeyboardP2": true, "label": "mp-play" },
+    { "action": "screenshot", "file": "v2-mp-live.png", "label": "mp-live" },
+    { "action": "clickSelector", "selector": "#btn-menu", "waitMs": 550, "label": "back-to-menu" },
+    { "action": "clickSelector", "selector": "#tab-sp", "waitMs": 350, "label": "select-sp-tab" },
+    { "action": "clickText", "pattern": "3P FFA", "waitMs": 200, "label": "test-3p" },
+    { "action": "clickText", "pattern": "4P FFA", "waitMs": 200, "label": "test-4p" },
+    { "action": "clickText", "pattern": "2v2 Teams", "waitMs": 200, "label": "test-2v2" },
+    { "action": "clickText", "pattern": "1v1 Duel", "waitMs": 200, "label": "select-1v1" },
+    { "action": "clickText", "pattern": "Prism Crucible", "waitMs": 300, "label": "select-new-arena6" },
+    { "action": "clickSelector", "selector": "#btn-start", "waitMs": 700, "label": "start-sp-1v1" },
+    { "action": "resetFps", "label": "reset-fps-sp" },
+    {
+      "action": "recordVideo",
+      "file": "v2-gameplay.mp4",
+      "midScreenshot": "v2-combat.png",
+      "durationMs": 10000,
+      "fps": 30,
+      "label": "record-sp-gameplay"
+    },
+    { "action": "measureFps", "label": "measure-sp-fps" },
+    { "action": "screenshot", "file": "v2-hud-action.png", "label": "sp-hud-after-combat" },
+    { "action": "clickSelector", "selector": "#btn-pause", "waitMs": 300, "label": "test-pause" },
+    { "action": "clickSelector", "selector": "#btn-resume", "waitMs": 250, "label": "test-resume" },
+    { "action": "eval", "expression": "window.__SAND_SWARM__ ? { version: window.__SAND_SWARM__.version, mode: window.__SAND_SWARM__.mode, state: window.__SAND_SWARM__.state, sandCounts: window.__SAND_SWARM__.sandCounts, fps: window.__SAND_SWARM__.fps } : null", "label": "check-hook-1v1" },
+    { "action": "eval", "expression": "window.__SAND_SWARM__ ? window.__SAND_SWARM__.startQuickMatch('2v2', 2) : null", "waitMs": 700, "label": "quick-2v2" },
+    { "action": "maneuver", "durationMs": 2800, "label": "play-2v2" },
+    { "action": "screenshot", "file": "v2-2v2.png", "label": "2v2-battle" }
+  ]
+}

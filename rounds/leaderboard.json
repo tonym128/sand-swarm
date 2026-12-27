@@ -1,5 +1,5 @@
 {
-  "currentRound": 1,
+  "currentRound": 2,
   "categories": [
     "fun",
     "gameplay",
@@ -13,8 +13,8 @@
     {
       "id": "v1",
       "name": "Dune Tactics",
-      "tagline": "High-density Rust WASM granular warfare with vortex encirclement",
-      "stack": "Rust WASM + Canvas2D + Web Audio",
+      "tagline": "2.5D sunlit Rust WASM granular warfare with vortex encirclement & Focus Pinch",
+      "stack": "Rust WASM + Canvas2D 2.5D + Web Audio",
       "rounds": [
         {
           "round": 1,
@@ -30,13 +30,28 @@
           "total": 40,
           "rank": 3,
           "summary": "Fastest engine (19.5 FPS) with top-notch encirclement rings & 2v2 HUD, held back by 720p viewport clipping, 4s mutual meltdowns, and sparse dot visuals."
+        },
+        {
+          "round": 2,
+          "scores": {
+            "fun": 8,
+            "gameplay": 8,
+            "gameLoop": 8,
+            "replayability": 7,
+            "graphics": 7,
+            "funFactor": 7,
+            "changeOverTime": 9
+          },
+          "total": 54,
+          "rank": 2,
+          "summary": "Round 2 Most Improved (+14)! Bevel-lit 2.5D desert overhaul at 30.5 FPS (+56% faster!), zero-clip 720p, best 1.4x encirclement balance & 100% kill attribution, Focus Pinch, and SP/MP progression."
         }
       ]
     },
     {
       "id": "v2",
       "name": "PRISM SANDS",
-      "tagline": "2.5D lit & shaded crystal-sand swarm battleground",
+      "tagline": "Full-bleed 2.5D lit & shaded crystal-sand battleground with pre-baked WebGL2 FBOs",
       "stack": "C++17 Emscripten WASM + WebGL2 2.5D + Web Audio",
       "rounds": [
         {
@@ -53,13 +68,28 @@
           "total": 47,
           "rank": 2,
           "summary": "Commercial-grade 2.5D crystal visuals and most complete SP/MP progression loop, throttled out of #1 by a 2.5 FPS per-frame SDF shader bottleneck and clamped 20 FPS HUD floor."
+        },
+        {
+          "round": 2,
+          "scores": {
+            "fun": 8,
+            "gameplay": 7,
+            "gameLoop": 8,
+            "replayability": 8,
+            "graphics": 9,
+            "funFactor": 9,
+            "changeOverTime": 9
+          },
+          "total": 58,
+          "rank": 1,
+          "summary": "NEW #1 (+11)! Pre-baked WebGL2 FBOs rocketed real FPS 5.3x-6.2x to 13.8 avg (faster than v3!), full-bleed 16:9, honest FPS, shockwaves & 2v2 totals; needs toned 9.5x pacing, de-clustered pills, and HUD safe margin."
         }
       ]
     },
     {
       "id": "v3",
       "name": "SANDSTORM 3D",
-      "tagline": "Sculpt 3D dunes, pin rivals against monoliths, and crush from the outside",
+      "tagline": "Sculpt 3D dunes, pin rivals against monolith anvils, and crush from the outside",
       "stack": "Rust WASM + WebGL2 3D Diorama + Web Audio",
       "rounds": [
         {
@@ -76,6 +106,21 @@
           "total": 50,
           "rank": 1,
           "summary": "Round 1 leader! Unmistakable sunlit 3D diorama with vertical dune piling, orbitable cameras, and 10 FPS WebGL2 speed; needs real wall-pin crushes, docked banner, and grouped 2v2 HUD."
+        },
+        {
+          "round": 2,
+          "scores": {
+            "fun": 8,
+            "gameplay": 7,
+            "gameLoop": 7,
+            "replayability": 8,
+            "graphics": 8,
+            "funFactor": 8,
+            "changeOverTime": 8
+          },
+          "total": 54,
+          "rank": 2,
+          "summary": "Tied #2 (+4)! Delivered Monolith Anvil wall-pin crushes, docked banner, grouped 2v2 HUD, X-ray cursor spires, floor trails/scorches, and +43% p10 FPS; held back by mutual anvil meltdowns, title scrollbar, and white spark blowout."
         }
       ]
     }

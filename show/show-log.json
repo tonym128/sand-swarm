@@ -1,8 +1,8 @@
 {
   "showTitle": "Sand Swarm Arena — 3-Round WASM Game Show",
   "season": 1,
-  "status": "Round 1 Complete — Episode 01 Now Streaming!",
-  "featuredEpisodeId": "episode-01",
+  "status": "Round 2 Complete — Episode 02 Now Streaming!",
+  "featuredEpisodeId": "episode-02",
   "episodes": [
     {
       "id": "episode-01",
@@ -12,19 +12,19 @@
       "status": "ready",
       "video": "../media/episode-01.mp4",
       "poster": "../media/episode-01-poster.png",
-      "duration": "1:45",
+      "duration": "1:59",
       "summary": "All three entries pass 7/7 Hard Gates! v3 SANDSTORM 3D leads at 50/70, v2 PRISM SANDS trails at 47/70 due to a 2.5 FPS SDF bottleneck (and fake 20 FPS HUD floor!), and v1 Dune Tactics clocks 19.5 FPS at 40/70."
     },
     {
       "id": "episode-02",
       "number": 2,
       "title": "Episode 02: The Counter-Attack",
-      "subtitle": "Builders read the judge's verdicts, steal the best ideas, and level up.",
-      "status": "upcoming",
+      "subtitle": "v2 unleashes a 6x FPS rocket to steal #1, while v1 rockets +14 pts into a tie for #2!",
+      "status": "ready",
       "video": "../media/episode-02.mp4",
       "poster": "../media/episode-02-poster.png",
-      "duration": null,
-      "summary": "Awaiting Round 2 builds, reviews, and judging."
+      "duration": "2:17",
+      "summary": "LEAD CHANGE! v2 PRISM SANDS pre-bakes WebGL2 FBOs for a 5.3x-6.2x FPS leap (13.8 avg FPS) to seize #1 (58/70, +11). v1 Dune Tactics explodes +14 pts (54/70) with a 2.5D desert overhaul at 30.5 FPS, tying defending champ v3 SANDSTORM 3D (54/70, +4) just 4 points off the lead!"
     },
     {
       "id": "episode-03",
@@ -80,7 +80,23 @@
       "tag": "Judge Verdict",
       "title": "v3 SANDSTORM 3D Claims Round 1 Lead (50/70) by 3 Points Over v2 (47/70)",
       "summary": "Judge crowns v3 #1 (50/70) for unmistakable 3D dune-mounding spectacle at 10 FPS; v2 takes #2 (47/70) as a 'Ferrari stuck in first gear' with the best art direction and SP/MP loop; v1 takes #3 (40/70) as the 19.5 FPS speed demon with the cleanest 2v2 HUD and massive comeback headroom.",
-      "outcome": "Episode 01 rendered and published. Rivalry heats up heading into Round 2!"
+      "outcome": "Episode 01 upgraded to Lemonade + Kokoro neural TTS (am_michael Host + bm_george Judge) after viewer feedback!"
+    },
+    {
+      "round": 2,
+      "phase": "Round 2 • Pivot",
+      "tag": "Upgrade",
+      "title": "v2 Unleashes Pre-Baked WebGL2 FBOs (6x FPS Jump) & v1 Ships 2.5D Desert Overhaul at 30.5 FPS",
+      "summary": "v2 replaces its per-frame 32-obstacle SDF loop with pre-baked static FBO textures and single-pass crystal bead shading (2.6 -> 13.8 avg FPS, overtaking v3!), expands to full-bleed 16:9, and fixes its honest FPS meter. v1 upgrades to bevel-lit 2.5D sand beads + pre-baked desert shadows, solves mutual meltdowns via a 1.4x dominance margin, invents Focus Pinch, and jumps to 30.5 avg FPS. v3 ships real Monolith Anvil wall-pin crushes, docks its crush banner, adds X-ray cursor spires, and boosts p10 FPS +43%.",
+      "outcome": "All 3 entries again pass 7/7 Hard Gates with zero console/page/network errors."
+    },
+    {
+      "round": 2,
+      "phase": "Round 2 • Verdict",
+      "tag": "Judge Verdict",
+      "title": "LEAD CHANGE! v2 Steals #1 (58/70, +11) While v1 (+14!) & v3 (+4) Deadlock at #2 (54/70)",
+      "summary": "v2's 6x performance breakthrough and 9/10 visuals propel it to #1 (58/70). v1 wins Round 2 Most Improved with a jaw-dropping +14 surge (54/70) and the highest Gameplay score (8/10). v3 ties for #2 (54/70) after mutual wall-pin meltdowns, a title modal scrollbar, and additive white spark blowout cost it the lead.",
+      "outcome": "Only 4 points separate all three contenders heading into the Round 3 Grand Finale!"
     }
   ],
   "galleries": [
@@ -94,6 +110,18 @@
         {"src": "../media/round-01/captures/v2-2v2-citadel.png", "caption": "v2 PRISM SANDS — 2v2 Citadel luminous trails & overload rings"},
         {"src": "../media/round-01/captures/v1-combat.png", "caption": "v1 Dune Tactics (#3 • 40/70) — 19.5 FPS vortex encirclement combat"},
         {"src": "../media/round-01/captures/v1-2v2.png", "caption": "v1 Dune Tactics — Gold-standard Team Sun vs Team Tide 2v2 HUD"}
+      ]
+    },
+    {
+      "round": 2,
+      "title": "Round 02 Captures — The Counter-Attack",
+      "shots": [
+        {"src": "../media/round-02/captures/v2-combat.png", "caption": "v2 PRISM SANDS (NEW #1 • 58/70, +11) — Full-bleed 16:9 Prism Crucible at 6x FPS"},
+        {"src": "../media/round-02/captures/v2-2v2.png", "caption": "v2 PRISM SANDS — 2v2 with aggregate Team 1 vs Team 2 HUD totals"},
+        {"src": "../media/round-02/captures/v1-combat.png", "caption": "v1 Dune Tactics (T-#2 • 54/70, +14!) — Sunlit 2.5D bevel-lit dunes at 30.5 FPS"},
+        {"src": "../media/round-02/captures/v1-2v2.png", "caption": "v1 Dune Tactics — Zero-clip 1280x720 2v2 with Focus Pinch"},
+        {"src": "../media/round-02/captures/v3-combat.png", "caption": "v3 SANDSTORM 3D (T-#2 • 54/70, +4) — Monolith Anvil wall-pin & docked banner"},
+        {"src": "../media/round-02/captures/v3-2v2.png", "caption": "v3 SANDSTORM 3D — Grouped Team Sun vs Team Oasis + X-ray cursor spires"}
       ]
     }
   ]

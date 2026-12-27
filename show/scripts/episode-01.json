@@ -3,9 +3,8 @@
   "round_badge": "ROUND 01: FIRST CONTACT",
   "music_style": "upbeat",
   "voice": {
-    "voice": "en-us+m3",
-    "speed": 172,
-    "pitch": 56
+    "voice": "am_michael",
+    "speed": 1.08
   },
   "scenes": [
     {
@@ -108,6 +107,9 @@
     },
     {
       "type": "scoreboard_reveal",
+      "speaker": "JUDGE",
+      "voice": "bm_george",
+      "speed": 1.04,
       "title": "OFFICIAL ROUND 01 STANDINGS",
       "subtitle": "7 CATEGORIES • 70 POINTS POSSIBLE • ALL 3 PASSED 7/7 HARD GATES",
       "narration": "The Judge's scores are locked in! In third place, V1 Dune Tactics with forty points. In second, V2 Prism Sands with forty-seven! And claiming the Round One crown by just three points: V3 Sandstorm 3D with fifty out of seventy!",

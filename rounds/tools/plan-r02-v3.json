@@ -1,0 +1,42 @@
+{
+  "entry": "v3",
+  "round": "02",
+  "outDir": "media/round-02/captures",
+  "reportFile": "v3-report.json",
+  "steps": [
+    { "action": "navigate", "url": "/v3/index.html", "waitMs": 1800, "label": "load-title" },
+    { "action": "screenshot", "file": "v3-title.png", "label": "title-screen" },
+    { "action": "clickSelector", "selector": "#tab-mp", "waitMs": 500, "label": "open-mp-tab" },
+    { "action": "screenshot", "file": "v3-mp-setup.png", "label": "mp-setup" },
+    { "action": "clickSelector", "selector": "#btn-start", "waitMs": 800, "label": "start-mp-match" },
+    { "action": "maneuver", "durationMs": 3200, "withKeyboardP2": true, "label": "mp-play" },
+    { "action": "screenshot", "file": "v3-mp-live.png", "label": "mp-live" },
+    { "action": "clickSelector", "selector": "#btn-pause", "waitMs": 350, "label": "pause-mp" },
+    { "action": "clickSelector", "selector": "#btn-pause-menu", "waitMs": 500, "label": "back-to-menu" },
+    { "action": "clickSelector", "selector": "#tab-sp", "waitMs": 400, "label": "select-sp-tab" },
+    { "action": "clickText", "pattern": "3P Free-For-All", "waitMs": 250, "label": "test-3p" },
+    { "action": "clickText", "pattern": "4P Free-For-All", "waitMs": 250, "label": "test-4p" },
+    { "action": "clickText", "pattern": "2v2 Team Battle", "waitMs": 250, "label": "test-2v2" },
+    { "action": "clickText", "pattern": "1v1 Duel", "waitMs": 250, "label": "select-1v1" },
+    { "action": "clickText", "pattern": "Obsidian Spire", "waitMs": 350, "label": "select-new-arena" },
+    { "action": "clickSelector", "selector": "#btn-start", "waitMs": 700, "label": "start-sp-1v1" },
+    { "action": "resetFps", "label": "reset-fps-sp" },
+    {
+      "action": "recordVideo",
+      "file": "v3-gameplay.mp4",
+      "midScreenshot": "v3-combat.png",
+      "durationMs": 10000,
+      "fps": 30,
+      "label": "record-sp-gameplay"
+    },
+    { "action": "measureFps", "label": "measure-sp-fps" },
+    { "action": "screenshot", "file": "v3-hud-action.png", "label": "sp-hud-after-combat" },
+    { "action": "pressKey", "key": "v", "code": "KeyV", "waitMs": 400, "label": "cycle-cam-dramatic" },
+    { "action": "maneuver", "durationMs": 1800, "label": "dramatic-cam-action" },
+    { "action": "screenshot", "file": "v3-cam-dramatic.png", "label": "cam-dramatic" },
+    { "action": "eval", "expression": "window.__SAND_SWARM__ ? { version: window.__SAND_SWARM__.version, mode: window.__SAND_SWARM__.mode, state: window.__SAND_SWARM__.state, sandCounts: window.__SAND_SWARM__.sandCounts, fps: window.__SAND_SWARM__.fps } : null", "label": "check-hook-1v1" },
+    { "action": "eval", "expression": "window.__SAND_SWARM__ ? window.__SAND_SWARM__.startQuickMatch('2v2') : null", "waitMs": 800, "label": "quick-2v2" },
+    { "action": "maneuver", "durationMs": 2600, "label": "play-2v2" },
+    { "action": "screenshot", "file": "v3-2v2.png", "label": "2v2-battle" }
+  ]
+}

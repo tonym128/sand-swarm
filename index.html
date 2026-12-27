@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sand Swarm — 3-Way WASM Competition Hub</title>
+  <title>Sand Swarm — 4-Way WASM Competition Hub</title>
   <style>
     :root {
       --bg: #0d1117;
@@ -304,8 +304,8 @@
       <div>
         <h1>Sand Swarm Arena</h1>
         <p class="subtitle">
-          Three competing WASM sand-physics games battling across fun, gameplay, game loop,
-          replayability, graphics, fun factor, and evolution over time.
+          Four competing WASM sand-physics games (Rust, C++17, and Blood) battling across fun,
+          gameplay, game loop, replayability, graphics, fun factor, and evolution over time.
         </p>
       </div>
       <div class="header-meta">
@@ -354,9 +354,10 @@
       currentRound: 0,
       categories: Object.keys(CATEGORY_LABELS),
       entries: [
-        { id: "v1", name: "Version 1", tagline: "Awaiting Round 1 build", stack: "TBD", rounds: [] },
-        { id: "v2", name: "Version 2", tagline: "Awaiting Round 1 build", stack: "TBD", rounds: [] },
-        { id: "v3", name: "Version 3", tagline: "Awaiting Round 1 build", stack: "TBD", rounds: [] }
+        { id: "v1", name: "Dune Tactics", tagline: "Rust WASM + Canvas2D 2.5D", stack: "Rust WASM", rounds: [] },
+        { id: "v2", name: "PRISM SANDS", tagline: "C++17 WASM + WebGL2 2.5D", stack: "C++17 WASM", rounds: [] },
+        { id: "v3", name: "SANDSTORM 3D", tagline: "Rust WASM + WebGL2 3D Diorama", stack: "Rust WASM", rounds: [] },
+        { id: "v4", name: "BLOODFORGE", tagline: "Blood 0.0.24 WASM + WebGL2 2.5D (Wildcard)", stack: "Blood WASM", rounds: [] }
       ]
     };
 

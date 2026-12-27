@@ -291,12 +291,12 @@ def render_title_card(scene, local_t, dur, t_global, media_cache):
     if subtitle:
         draw.text((W // 2, cy + 72), subtitle, fill=ACCENT_CYAN, font=get_font("bold", 28), anchor="mm")
 
-    # Contestant pills row
+    # Contestant pills row (supports 3 or 4 contenders cleanly)
     pills = scene.get("contestants", [])
     if pills:
         n = len(pills)
-        pw = 300
-        gap = 28
+        pw = 278 if n >= 4 else 300
+        gap = 18 if n >= 4 else 28
         start_x = (W - (n * pw + (n - 1) * gap)) // 2
         py = 445
         for i, item in enumerate(pills):
@@ -304,10 +304,10 @@ def render_title_card(scene, local_t, dur, t_global, media_cache):
             col = ENTRY_COLORS.get(cid, ACCENT_GOLD)
             x0 = start_x + i * (pw + gap)
             draw_rounded_box(draw, [x0, py, x0 + pw, py + 96], radius=14, fill=(18, 25, 38, 230), outline=(*col, 220), width=2)
-            draw.rounded_rectangle([x0 + 14, py + 14, x0 + 64, py + 44], radius=8, fill=(*col, 255))
-            draw.text((x0 + 39, py + 29), cid.upper(), fill=(12, 16, 24, 255), font=get_font("black", 16), anchor="mm")
-            draw.text((x0 + 78, py + 29), item.get("name", cid)[:18], fill=TEXT_WHITE, font=get_font("black", 20), anchor="lm")
-            draw.text((x0 + 16, py + 68), item.get("stack", "WASM")[:32], fill=TEXT_MUTED, font=get_font("reg", 16), anchor="lm")
+            draw.rounded_rectangle([x0 + 12, py + 14, x0 + 60, py + 44], radius=8, fill=(*col, 255))
+            draw.text((x0 + 36, py + 29), cid.upper(), fill=(12, 16, 24, 255), font=get_font("black", 16), anchor="mm")
+            draw.text((x0 + 72, py + 29), item.get("name", cid)[:16], fill=TEXT_WHITE, font=get_font("black", 19 if n >= 4 else 20), anchor="lm")
+            draw.text((x0 + 14, py + 68), item.get("stack", "WASM")[:28 if n >= 4 else 32], fill=TEXT_MUTED, font=get_font("reg", 15 if n >= 4 else 16), anchor="lm")
 
     return img
 
@@ -385,10 +385,36 @@ def render_gallery_montage(scene, local_t, dur, t_global, media_cache):
     draw = ImageDraw.Draw(img, "RGBA")
 
     title = scene.get("title", "HEAD-TO-HEAD ARENA SHOWCASE")
-    draw.text((W // 2, 102), title.upper(), fill=TEXT_WHITE, font=get_font("black", 34), anchor="mm")
+    draw.text((W // 2, 96), title.upper(), fill=TEXT_WHITE, font=get_font("black", 32), anchor="mm")
 
-    items = scene.get("items", [])[:3]
+    items = scene.get("items", [])[:4]
     n = max(1, len(items))
+
+    if n == 4:
+        # 2x2 Quad Split-Screen Showcase!
+        gap_x, gap_y = 20, 14
+        margin_x = 38
+        card_w = (W - margin_x * 2 - gap_x) // 2
+        card_h = 224
+        start_y = 126
+        for i, item in enumerate(items):
+            r, c = divmod(i, 2)
+            x0 = margin_x + c * (card_w + gap_x)
+            y0 = start_y + r * (card_h + gap_y)
+            cid = item.get("entry_id", f"v{i+1}")
+            col = ENTRY_COLORS.get(cid, ACCENT_GOLD)
+            draw_rounded_box(draw, [x0, y0, x0 + card_w, y0 + card_h], radius=12, fill=(16, 22, 34, 235), outline=(*col, 225), width=3)
+            ms = media_cache.get(item.get("media"))
+            mw, mh = card_w - 14, 166
+            if ms:
+                frame = ms.get_frame(local_t, mw, mh)
+                img.paste(frame, (x0 + 7, y0 + 7))
+            draw = ImageDraw.Draw(img, "RGBA")
+            draw.rounded_rectangle([x0 + 12, y0 + 182, x0 + 62, y0 + 210], radius=6, fill=(*col, 255))
+            draw.text((x0 + 37, y0 + 196), cid.upper(), fill=(10, 14, 22, 255), font=get_font("black", 15), anchor="mm")
+            draw.text((x0 + 74, y0 + 196), f"{item.get('name', cid)[:16]} — {item.get('note', '')[:34]}", fill=TEXT_WHITE, font=get_font("bold", 16), anchor="lm")
+        return img
+
     gap = 22
     margin = 36
     card_w = (W - margin * 2 - gap * (n - 1)) // n
@@ -473,18 +499,20 @@ def render_scoreboard_reveal(scene, local_t, dur, t_global, media_cache):
     draw.text((W // 2, 96), title.upper(), fill=TEXT_WHITE, font=get_font("black", 38), anchor="mm")
     draw.text((W // 2, 134), subtitle.upper(), fill=ACCENT_GOLD, font=get_font("bold", 17), anchor="mm")
 
-    rows = scene.get("rows", [])
-    start_y = 172
-    row_h = 132
-    gap = 16
+    rows = scene.get("rows", [])[:4]
+    is_four = len(rows) >= 4
+    start_y = 152 if is_four else 172
+    row_h = 104 if is_four else 132
+    gap = 10 if is_four else 16
     bar_x0 = 408
     bar_max_w = 588
 
-    for idx, row in enumerate(rows[:3]):
-        # Staggered reveal from #3 up to #1 for dramatic game-show energy!
+    for idx, row in enumerate(rows):
+        # Staggered reveal from last up to #1 for dramatic game-show energy!
         reveal_order = max(0, len(rows) - 1 - idx)
-        t_rel = max(0.0, local_t - (0.35 + reveal_order * 0.75))
-        prog = ease_out_cubic(min(1.0, t_rel / 1.05))
+        step_delay = 0.55 if is_four else 0.75
+        t_rel = max(0.0, local_t - (0.30 + reveal_order * step_delay))
+        prog = ease_out_cubic(min(1.0, t_rel / 0.95))
 
         y0 = start_y + idx * (row_h + gap)
         cid = row.get("entry_id", f"v{idx+1}")
@@ -497,32 +525,34 @@ def render_scoreboard_reveal(scene, local_t, dur, t_global, media_cache):
 
         # Rank medallion
         rx, ry = 94, y0 + row_h // 2
+        rad = 26 if is_four else 30
         med_col = ACCENT_GOLD if is_first else (140, 156, 180)
-        draw.ellipse([rx - 30, ry - 30, rx + 30, ry + 30], fill=(*med_col, 255))
-        draw.text((rx, ry), f"#{row.get('rank', idx + 1)}", fill=(12, 16, 24, 255), font=get_font("black", 26), anchor="mm")
+        draw.ellipse([rx - rad, ry - rad, rx + rad, ry + rad], fill=(*med_col, 255))
+        draw.text((rx, ry), f"#{row.get('rank', idx + 1)}", fill=(12, 16, 24, 255), font=get_font("black", 22 if is_four else 26), anchor="mm")
 
         # Entry name
-        draw.text((140, y0 + 28), f"{cid.upper()} • {row.get('name', cid)[:15]}", fill=TEXT_WHITE, font=get_font("black", 20))
-        draw.text((140, y0 + 62), row.get("stack", "")[:24], fill=TEXT_MUTED, font=get_font("reg", 15))
+        draw.text((140, y0 + (18 if is_four else 28)), f"{cid.upper()} • {row.get('name', cid)[:15]}", fill=TEXT_WHITE, font=get_font("black", 19 if is_four else 20))
+        draw.text((140, y0 + (48 if is_four else 62)), row.get("stack", "")[:24], fill=TEXT_MUTED, font=get_font("reg", 14 if is_four else 15))
 
         # Horizontal score bar
         total = float(row.get("total", 0))
         cur_score = total * prog
-        bar_y0 = y0 + 26
-        bar_y1 = y0 + 66
-        draw.rounded_rectangle([bar_x0, bar_y0, bar_x0 + bar_max_w, bar_y1], radius=10, fill=(10, 14, 22, 230))
+        bar_y0 = y0 + (16 if is_four else 26)
+        bar_y1 = y0 + (48 if is_four else 66)
+        draw.rounded_rectangle([bar_x0, bar_y0, bar_x0 + bar_max_w, bar_y1], radius=9, fill=(10, 14, 22, 230))
         fill_w = max(14, int(bar_max_w * (cur_score / 70.0)))
         if prog > 0.01:
-            draw.rounded_rectangle([bar_x0, bar_y0, bar_x0 + fill_w, bar_y1], radius=10, fill=(*col, 245))
+            draw.rounded_rectangle([bar_x0, bar_y0, bar_x0 + fill_w, bar_y1], radius=9, fill=(*col, 245))
 
         # Numeric score + delta
         score_text = f"{int(round(cur_score))}/70"
-        draw.text((bar_x0 + bar_max_w + 26, y0 + 46), score_text, fill=TEXT_WHITE, font=get_font("mono", 30), anchor="lm")
+        score_y = (bar_y0 + bar_y1) // 2
+        draw.text((bar_x0 + bar_max_w + 24, score_y), score_text, fill=TEXT_WHITE, font=get_font("mono", 26 if is_four else 30), anchor="lm")
         delta = row.get("delta")
         if delta is not None and prog > 0.8:
             d_str = f"+{delta}" if delta > 0 else (f"{delta}" if delta < 0 else "±0")
             d_col = ACCENT_GREEN if delta > 0 else (ACCENT_RED if delta < 0 else TEXT_MUTED)
-            draw.text((W - 64, y0 + 46), d_str, fill=d_col, font=get_font("mono", 22), anchor="rm")
+            draw.text((W - 64, score_y), d_str, fill=d_col, font=get_font("mono", 20 if is_four else 22), anchor="rm")
 
         # Category mini-pills
         scores = row.get("scores", {})
@@ -532,11 +562,13 @@ def render_scoreboard_reveal(scene, local_t, dur, t_global, media_cache):
                 ("RPLY", "replayability"), ("GFX", "graphics"), ("FFCT", "funFactor"), ("EVOL", "changeOverTime"),
             ]
             cx = bar_x0
+            py0 = y0 + (60 if is_four else 82)
+            py1 = y0 + (88 if is_four else 112)
             for label, key in short_map:
                 val = scores.get(key, "-")
                 pill_txt = f"{label}:{val}"
-                draw.rounded_rectangle([cx, y0 + 82, cx + 80, y0 + 112], radius=6, fill=(12, 17, 26, 230), outline=(55, 68, 92, 200), width=1)
-                draw.text((cx + 40, y0 + 97), pill_txt, fill=TEXT_WHITE, font=get_font("mono", 13), anchor="mm")
+                draw.rounded_rectangle([cx, py0, cx + 80, py1], radius=6, fill=(12, 17, 26, 230), outline=(55, 68, 92, 200), width=1)
+                draw.text((cx + 40, (py0 + py1) // 2), pill_txt, fill=TEXT_WHITE, font=get_font("mono", 13), anchor="mm")
                 cx += 86
 
     return img

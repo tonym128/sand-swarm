@@ -1,0 +1,203 @@
+{
+  "episode_badge": "SAND SWARM • GRAND FINALE",
+  "round_badge": "SEASON 1 CHAMPIONSHIP",
+  "music_style": "finale",
+  "voice": {
+    "voice": "am_michael",
+    "speed": 1.07
+  },
+  "scenes": [
+    {
+      "type": "title_card",
+      "kicker": "SAND SWARM WASM GAME SHOW • SEASON 1",
+      "title": "THE GRAND FINALE",
+      "subtitle": "Four Languages & Engines. Zero Pathfinding. One Season Champion.",
+      "narration": "Ladies and gentlemen, welcome to the Sand Swarm Arena Grand Finale! Across four unforgettable rounds, Rust, C plus plus, and the brand-new Blood language collided in pure WebAssembly sand warfare — and all four finalists finished within five points of each other!",
+      "sfx": "fanfare",
+      "min_duration": 7.0,
+      "contestants": [
+        {"id": "v4", "name": "BLOODFORGE", "stack": "CHAMPION • 66/70"},
+        {"id": "v2", "name": "PRISM SANDS", "stack": "RUNNER-UP • 65/70"},
+        {"id": "v3", "name": "SANDSTORM 3D", "stack": "3RD PLACE • 62/70"},
+        {"id": "v1", "name": "Dune Tactics", "stack": "4TH PLACE • 61/70"}
+      ]
+    },
+    {
+      "type": "gallery_montage",
+      "speaker": "ANALYST",
+      "voice": "af_heart",
+      "speed": 1.07,
+      "title": "4-WAY LIVE GAMEPLAY QUAD SHOWCASE",
+      "narration": "Feast your eyes on all four engines running live in quad split-screen! V4's molten obsidian alchemy, V2's jewel-bright crystal prism, V3's sweeping 3D sunlit dunes, and V1's blistering full-bleed widescreen desert tactics!",
+      "sfx": "whoosh",
+      "min_duration": 9.0,
+      "items": [
+        {
+          "entry_id": "v4",
+          "name": "BLOODFORGE",
+          "media": "/home/tonym/Projects/games/pc/swarm/media/round-04/captures/v4-gameplay.mp4",
+          "note": "Blood WASM • 66/70"
+        },
+        {
+          "entry_id": "v2",
+          "name": "PRISM SANDS",
+          "media": "/home/tonym/Projects/games/pc/swarm/media/round-03/captures/v2-gameplay.mp4",
+          "note": "C++17 WASM • 65/70"
+        },
+        {
+          "entry_id": "v3",
+          "name": "SANDSTORM 3D",
+          "media": "/home/tonym/Projects/games/pc/swarm/media/round-03/captures/v3-gameplay.mp4",
+          "note": "Rust 3D WASM • 62/70"
+        },
+        {
+          "entry_id": "v1",
+          "name": "Dune Tactics",
+          "media": "/home/tonym/Projects/games/pc/swarm/media/round-03/captures/v1-gameplay.mp4",
+          "note": "Rust 2.5D WASM • 61/70"
+        }
+      ]
+    },
+    {
+      "type": "evolution_montage",
+      "title": "SEASON EVOLUTION: FROM PROTOTYPES TO MASTERPIECES",
+      "narration": "What a journey! Round One opened with 3D leading at fifty points. Round Two saw V2 unleash a six-times FPS rocket and V1 explode fourteen points. And Round Four delivered the wildcard upset of the century!",
+      "sfx": "chime",
+      "min_duration": 8.5,
+      "stages": [
+        {
+          "label": "ROUND 01: OPENING BELL",
+          "score": "50/70 LEAD",
+          "media": "/home/tonym/Projects/games/pc/swarm/media/round-01/captures/v3-combat.png",
+          "summary": "v3 3D leads (50), v2 choked at 2.5 FPS (47), v1 fast but clipped (40)."
+        },
+        {
+          "label": "ROUND 02-03: VETERANS PEAK",
+          "score": "65/70 LEAD",
+          "media": "/home/tonym/Projects/games/pc/swarm/media/round-03/captures/v2-combat.png",
+          "summary": "v2's 6x FBO leap hits 10/10 Graphics (65); v3 (62) & v1 (+21 arc, 61) surge!"
+        },
+        {
+          "label": "ROUND 04: WILDCARD UPSET",
+          "score": "66/70 WIN!",
+          "media": "/home/tonym/Projects/games/pc/swarm/media/round-04/captures/v4-combat.png",
+          "summary": "Bloodforge jumps +9 with molten rivers & Blood Siphon to win by 1 point!"
+        }
+      ]
+    },
+    {
+      "type": "awards_card",
+      "speaker": "JUDGE",
+      "voice": "bm_george",
+      "speed": 1.04,
+      "title": "OFFICIAL SEASON 1 CATEGORY AWARDS",
+      "narration": "Before we hoist the trophy, let's honor our Category Award winners! Best Graphics and Greatest Engineering Rescue go to V2 Prism Sands! Best 3D Spectacle belongs to V3 Sandstorm 3D! Speed Demon and Season Most Improved with plus twenty-one points go to V1 Dune Tactics! And Best Gameplay plus Crowd Favorite Plot Twist MVP go to V4 Bloodforge!",
+      "sfx": "chime",
+      "min_duration": 11.5,
+      "awards": [
+        {
+          "award": "Best Graphics & Engineering Rescue",
+          "entry_id": "v2",
+          "winner": "PRISM SANDS",
+          "reason": "Sole 10/10 Graphics + legendary 6x WebGL2 FBO FPS rescue!"
+        },
+        {
+          "award": "Best Physics & Gameplay Feel",
+          "entry_id": "v4",
+          "winner": "BLOODFORGE",
+          "reason": "Sole 10/10 Gameplay — molten rivers, anvil pins & Blood Siphon!"
+        },
+        {
+          "award": "Best 3D Spectacle & Camera Craft",
+          "entry_id": "v3",
+          "winner": "SANDSTORM 3D",
+          "reason": "Only true 3D diorama with vertical dunes & victory orbit!"
+        },
+        {
+          "award": "Speed Demon & Most Improved (+21!)",
+          "entry_id": "v1",
+          "winner": "Dune Tactics",
+          "reason": "Blazing Rust WASM speed & legendary 40 -> 61/70 comeback!"
+        },
+        {
+          "award": "Crowd Favorite / Plot Twist MVP",
+          "entry_id": "v4",
+          "winner": "BLOODFORGE",
+          "reason": "Genuine blood 0.0.24 -> 39KB WASM outrunning veteran WebGL2!"
+        },
+        {
+          "award": "Overall Season 1 Champion",
+          "entry_id": "v4",
+          "winner": "BLOODFORGE (66/70)",
+          "reason": "Edged V2 Prism Sands (65/70) by ONE SINGLE POINT!"
+        }
+      ]
+    },
+    {
+      "type": "scoreboard_reveal",
+      "speaker": "JUDGE",
+      "voice": "bm_george",
+      "speed": 1.04,
+      "title": "FINAL CHAMPIONSHIP SCOREBOARD",
+      "subtitle": "FOUR TITANS • 61 TO 66 OUT OF 70 • ZERO CONSOLE ERRORS ACROSS ALL 4",
+      "narration": "One final look at our historic scoreboard! Sixty-one for V1! Sixty-two for V3! Sixty-five for runner-up V2! And sixty-six out of seventy for your Season One Champion, V4 Bloodforge!",
+      "sfx": "riser",
+      "min_duration": 8.5,
+      "rows": [
+        {
+          "rank": 1,
+          "entry_id": "v4",
+          "name": "BLOODFORGE",
+          "stack": "Blood 0.0.24 + WebGL2",
+          "total": 66,
+          "delta": 9,
+          "scores": {"fun": 9, "gameplay": 10, "gameLoop": 9, "replayability": 9, "graphics": 9, "funFactor": 10, "changeOverTime": 10}
+        },
+        {
+          "rank": 2,
+          "entry_id": "v2",
+          "name": "PRISM SANDS",
+          "stack": "C++17 + WebGL2 2.5D",
+          "total": 65,
+          "delta": 18,
+          "scores": {"fun": 9, "gameplay": 9, "gameLoop": 9, "replayability": 9, "graphics": 10, "funFactor": 10, "changeOverTime": 9}
+        },
+        {
+          "rank": 3,
+          "entry_id": "v3",
+          "name": "SANDSTORM 3D",
+          "stack": "Rust + WebGL2 3D",
+          "total": 62,
+          "delta": 12,
+          "scores": {"fun": 9, "gameplay": 9, "gameLoop": 9, "replayability": 8, "graphics": 9, "funFactor": 9, "changeOverTime": 9}
+        },
+        {
+          "rank": 4,
+          "entry_id": "v1",
+          "name": "Dune Tactics",
+          "stack": "Rust + Canvas2D 2.5D",
+          "total": 61,
+          "delta": 21,
+          "scores": {"fun": 9, "gameplay": 9, "gameLoop": 9, "replayability": 9, "graphics": 8, "funFactor": 8, "changeOverTime": 9}
+        }
+      ]
+    },
+    {
+      "type": "champion_spotlight",
+      "entry_id": "v4",
+      "name": "BLOODFORGE: Crucible Ascended",
+      "final_score": 66,
+      "arc": "Wildcard Upset: 57 -> 66 (+9 Catch-Up!)",
+      "media": "/home/tonym/Projects/games/pc/swarm/media/round-04/captures/v4-gameplay.mp4",
+      "highlights": [
+        "Genuine Blood 0.0.24 -> 39 KB zero-import WASM",
+        "Sole 10/10 Gameplay, 10/10 Fun Factor & 10/10 Evolution",
+        "Fastest WebGL2 engine (15.3 avg / 17-20 live FPS)",
+        "Play all 4 finalists right now in the Arena Hub!"
+      ],
+      "narration": "Cue the golden confetti! Congratulations to V4 Bloodforge: Crucible Ascended, our Season One Sand Swarm Arena Champion! Play all four incredible WebAssembly games right now in the Arena Hub — and thank you for watching Season One!",
+      "sfx": "fanfare",
+      "min_duration": 10.5
+    }
+  ]
+}

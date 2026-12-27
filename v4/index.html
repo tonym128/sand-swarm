@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BLOODFORGE — Sand Swarm v4 (Blood WASM + WebGL2)</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="stage-wrap">
+    <canvas id="game-canvas" width="1280" height="720"></canvas>
+    <div id="cursor-labels"></div>
+    <div id="callout-layer"></div>
+
+    <!-- Top Live Match HUD (strictly sits above PLAY_TOP=64px safe line) -->
+    <header id="hud">
+      <div class="hud-left">
+        <a class="back-link" href="../index.html" title="Back to Sand Swarm Hub">← Hub</a>
+        <div class="hud-title-group">
+          <span class="hud-brand">BLOODFORGE</span>
+          <span id="hud-mode-tag" class="hud-sub">1v1 Duel</span>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div id="hud-players" class="hud-players"></div>
+        <div id="hud-dominance-bar" class="dom-bar"></div>
+      </div>
+
+      <div class="hud-right">
+        <div class="hud-clock-box">
+          <strong id="hud-timer">2:30</strong>
+          <span id="hud-fps">60 FPS</span>
+        </div>
+        <div class="hud-actions">
+          <button id="btn-quality" class="hud-btn" title="Toggle Ultra / Fast Shaders">FX: Ultra</button>
+          <button id="btn-pause" class="hud-btn">Pause</button>
+          <button id="btn-restart" class="hud-btn">Restart</button>
+          <button id="btn-mute" class="hud-btn">Sound: On</button>
+          <button id="btn-menu" class="hud-btn">Menu</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Live Encirclement / Anvil Banner (hidden when idle) -->
+    <div id="encirclement-banner"></div>
+
+    <!-- Main Menu / Lobby Overlay (Zero-clip 1280x720) -->
+    <section id="menu-overlay" class="overlay visible">
+      <div class="panel menu-panel">
+        <div class="menu-header">
+          <a class="back-link" href="../index.html">← Competition Hub</a>
+          <span class="tech-badge">BLOOD → WASM · WebGL2 2.5D · Pre-Baked Obsidian FBOs</span>
+        </div>
+
+        <div class="hero-row">
+          <div>
+            <h1 class="hero-title">BLOODFORGE</h1>
+            <p class="hero-tagline">
+              Alchemical direct-pull sand warfare compiled from <strong>Blood</strong> to WebAssembly. Spill molten swarms around obsidian monoliths, pin foes to forge anvils, &amp; <strong>encircle</strong> to trigger ×6 Blood Crushes.
+            </p>
+          </div>
+          <div class="wildcard-seal">WILDCARD<br/><span>v4 · BLOOD</span></div>
+        </div>
+
+        <div id="init-error" class="error-banner" hidden></div>
+
+        <div class="tab-bar">
+          <button id="tab-sp" class="tab-btn active">Single-Player Crucible (vs AI)</button>
+          <button id="tab-mp" class="tab-btn">Local Multiplayer (2P–4P)</button>
+        </div>
+
+        <div class="menu-grid">
+          <div class="menu-col">
+            <label class="section-label">Match Mode</label>
+            <div id="mode-buttons" class="pill-grid"></div>
+
+            <div id="diff-section">
+              <label class="section-label">AI Flanking Intensity</label>
+              <div id="diff-buttons" class="chip-row"></div>
+            </div>
+
+            <label class="section-label">Match Duration</label>
+            <div id="timer-buttons" class="chip-row"></div>
+
+            <div id="mp-section" hidden>
+              <label class="section-label">Local Players (Mouse / Arrows / WASD / IJKL / Gamepads)</label>
+              <div id="mp-slots" class="mp-slots"></div>
+            </div>
+          </div>
+
+          <div class="menu-col">
+            <label class="section-label">Obsidian Arena (7 Crucibles)</label>
+            <div id="arena-buttons" class="arena-grid"></div>
+            <p id="arena-desc" class="arena-desc"></p>
+
+            <div class="mechanics-box">
+              <strong>Crucible Laws</strong>
+              <ul>
+                <li><strong>Pure Direct Pull:</strong> Grains accelerate strictly toward your cursor (zero pathfinding!). Sweep wide to flow around basalt monoliths.</li>
+                <li><strong>Blood Surge &amp; Siphon (Hold Click / Shift / Space):</strong> Cooldown-gated <strong>1.65×</strong> pull overdrive; encirclement &amp; anvil kills <strong>siphon energy back</strong> into your Surge arc!</li>
+                <li><strong>Magma Scars &amp; Anvil Crushes:</strong> Wrap foes from 3+ sides or slam into monoliths for <strong>×4.5–×6.0</strong> crushes that burn persistent molten cracks into the floor.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="menu-footer">
+          <span id="sp-progress-badge" class="prog-badge"></span>
+          <button id="btn-start" class="cta-btn">IGNITE CRUCIBLE</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pause Overlay -->
+    <section id="pause-overlay" class="overlay">
+      <div class="panel compact-panel">
+        <h2>CRUCIBLE PAUSED</h2>
+        <p class="muted">Blood WASM simulation suspended in linear memory.</p>
+        <div class="btn-row">
+          <button id="btn-resume" class="cta-btn">Resume</button>
+          <button id="btn-pause-restart" class="sec-btn">Restart</button>
+          <button id="btn-pause-menu" class="sec-btn">Main Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Game Over / Results Overlay -->
+    <section id="gameover-overlay" class="overlay">
+      <div class="panel results-panel">
+        <h2 id="go-title">VICTORY</h2>
+        <p id="go-sub" class="muted"></p>
+        <div id="go-stats" class="stats-table"></div>
+        <p id="go-session" class="session-line"></p>
+        <div class="btn-row">
+          <button id="btn-rematch" class="cta-btn">Rematch</button>
+          <button id="btn-next-arena" class="sec-btn">Next Arena →</button>
+          <button id="btn-go-menu" class="sec-btn">Main Menu</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

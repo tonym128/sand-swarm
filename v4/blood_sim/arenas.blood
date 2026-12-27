@@ -1,0 +1,135 @@
+namespace bloodforge
+
+// Arena obstacle layout builder (6 distinct volcanic alchemical arenas).
+// Obstacle record in fbuf at OFF_OBSTACLES + idx * 8:
+//   [0] kind: 0.0 = none, 1.0 = OBB (oriented box), 2.0 = circle pillar
+//   [1] cx
+//   [2] cy
+//   [3] hx (half-width for OBB, radius for circle)
+//   [4] hy (half-height for OBB, radius for circle)
+//   [5] cosA
+//   [6] sinA
+//   [7] angle (radians)
+
+priv fn push_obb(mut fbuf: [f32], mut count: i32, cx: f32, cy: f32, hx: f32, hy: f32, angle: f32) -> i32 {
+    if count >= MAX_OBSTACLES { return count }
+    let base = OFF_OBSTACLES + (count * 8).to_u64()
+    let c = std.f32.cos(angle)
+    let s = std.f32.sin(angle)
+    fbuf[base + 0] = 1.0
+    fbuf[base + 1] = cx
+    fbuf[base + 2] = cy
+    fbuf[base + 3] = hx
+    fbuf[base + 4] = hy
+    fbuf[base + 5] = c
+    fbuf[base + 6] = s
+    fbuf[base + 7] = angle
+    count + 1
+}
+
+priv fn push_circle(mut fbuf: [f32], mut count: i32, cx: f32, cy: f32, r: f32) -> i32 {
+    if count >= MAX_OBSTACLES { return count }
+    let base = OFF_OBSTACLES + (count * 8).to_u64()
+    fbuf[base + 0] = 2.0
+    fbuf[base + 1] = cx
+    fbuf[base + 2] = cy
+    fbuf[base + 3] = r
+    fbuf[base + 4] = r
+    fbuf[base + 5] = 1.0
+    fbuf[base + 6] = 0.0
+    fbuf[base + 7] = 0.0
+    count + 1
+}
+
+pub fn build_arena(mut fbuf: [f32], mut ibuf: [i32], arena_id: i32) {
+    // Clear obstacle slots
+    for i in 0..MAX_OBSTACLES {
+        let base = OFF_OBSTACLES + (i * 8).to_u64()
+        for k in 0..8 {
+            fbuf[base + k] = 0.0
+        }
+    }
+
+    let cy = 385.0 // Vertical center of playable region (64..706)
+    let cx = 640.0
+    let count: i32 = 0
+
+    if arena_id == 0 {
+        // Arena 0: Crucible Split — Central diamond anvil & 4 flanking basalt bastions
+        count = push_obb(mut fbuf, mut count, cx, cy, 62.0, 62.0, 0.785398)
+        count = push_obb(mut fbuf, mut count, cx - 255.0, cy - 135.0, 48.0, 22.0, -0.42)
+        count = push_obb(mut fbuf, mut count, cx + 255.0, cy - 135.0, 48.0, 22.0, 0.42)
+        count = push_obb(mut fbuf, mut count, cx - 255.0, cy + 135.0, 48.0, 22.0, 0.42)
+        count = push_obb(mut fbuf, mut count, cx + 255.0, cy + 135.0, 48.0, 22.0, -0.42)
+        count = push_circle(mut fbuf, mut count, cx, cy - 210.0, 28.0)
+        count = push_circle(mut fbuf, mut count, cx, cy + 210.0, 28.0)
+    } else if arena_id == 1 {
+        // Arena 1: The Bloodgate — Twin angled forge wedges forming a central molten choke & wide flank lanes
+        count = push_obb(mut fbuf, mut count, cx, cy - 155.0, 95.0, 26.0, 0.0)
+        count = push_obb(mut fbuf, mut count, cx, cy + 155.0, 95.0, 26.0, 0.0)
+        count = push_obb(mut fbuf, mut count, cx - 210.0, cy - 90.0, 62.0, 20.0, 0.65)
+        count = push_obb(mut fbuf, mut count, cx + 210.0, cy - 90.0, 62.0, 20.0, -0.65)
+        count = push_obb(mut fbuf, mut count, cx - 210.0, cy + 90.0, 62.0, 20.0, -0.65)
+        count = push_obb(mut fbuf, mut count, cx + 210.0, cy + 90.0, 62.0, 20.0, 0.65)
+        count = push_circle(mut fbuf, mut count, cx - 390.0, cy, 32.0)
+        count = push_circle(mut fbuf, mut count, cx + 390.0, cy, 32.0)
+    } else if arena_id == 2 {
+        // Arena 2: Alchemist's Ring — Four-gate circular sanctum for inside/outside traps
+        count = push_obb(mut fbuf, mut count, cx - 125.0, cy - 125.0, 74.0, 20.0, -0.785398)
+        count = push_obb(mut fbuf, mut count, cx + 125.0, cy - 125.0, 74.0, 20.0, 0.785398)
+        count = push_obb(mut fbuf, mut count, cx - 125.0, cy + 125.0, 74.0, 20.0, 0.785398)
+        count = push_obb(mut fbuf, mut count, cx + 125.0, cy + 125.0, 74.0, 20.0, -0.785398)
+        count = push_circle(mut fbuf, mut count, cx, cy, 36.0)
+        count = push_circle(mut fbuf, mut count, cx - 350.0, cy - 150.0, 30.0)
+        count = push_circle(mut fbuf, mut count, cx + 350.0, cy - 150.0, 30.0)
+        count = push_circle(mut fbuf, mut count, cx - 350.0, cy + 150.0, 30.0)
+        count = push_circle(mut fbuf, mut count, cx + 350.0, cy + 150.0, 30.0)
+    } else if arena_id == 3 {
+        // Arena 3: Anvil Bastions — Staggered monolithic slabs crafted for directional wall-pin crushes
+        count = push_obb(mut fbuf, mut count, cx - 160.0, cy - 85.0, 96.0, 22.0, 0.35)
+        count = push_obb(mut fbuf, mut count, cx + 160.0, cy + 85.0, 96.0, 22.0, 0.35)
+        count = push_obb(mut fbuf, mut count, cx + 175.0, cy - 145.0, 72.0, 20.0, -0.50)
+        count = push_obb(mut fbuf, mut count, cx - 175.0, cy + 145.0, 72.0, 20.0, -0.50)
+        count = push_obb(mut fbuf, mut count, cx - 375.0, cy, 24.0, 82.0, 0.0)
+        count = push_obb(mut fbuf, mut count, cx + 375.0, cy, 24.0, 82.0, 0.0)
+    } else if arena_id == 4 {
+        // Arena 4: Shattered Foundry — Multi-corridor obsidian ruins & pillar matrix
+        count = push_obb(mut fbuf, mut count, cx, cy, 115.0, 20.0, 0.0)
+        count = push_obb(mut fbuf, mut count, cx, cy, 20.0, 85.0, 0.0)
+        count = push_obb(mut fbuf, mut count, cx - 265.0, cy - 115.0, 22.0, 78.0, 0.25)
+        count = push_obb(mut fbuf, mut count, cx + 265.0, cy - 115.0, 22.0, 78.0, -0.25)
+        count = push_obb(mut fbuf, mut count, cx - 265.0, cy + 115.0, 22.0, 78.0, -0.25)
+        count = push_obb(mut fbuf, mut count, cx + 265.0, cy + 115.0, 22.0, 78.0, 0.25)
+        count = push_circle(mut fbuf, mut count, cx - 145.0, cy - 190.0, 26.0)
+        count = push_circle(mut fbuf, mut count, cx + 145.0, cy - 190.0, 26.0)
+        count = push_circle(mut fbuf, mut count, cx - 145.0, cy + 190.0, 26.0)
+        count = push_circle(mut fbuf, mut count, cx + 145.0, cy + 190.0, 26.0)
+    } else if arena_id == 5 {
+        // Arena 5: Obsidian Crown — Royal hexagonal crucible with twin V-anvils & outer spires
+        count = push_circle(mut fbuf, mut count, cx, cy, 46.0)
+        count = push_obb(mut fbuf, mut count, cx - 190.0, cy - 115.0, 78.0, 20.0, -0.52)
+        count = push_obb(mut fbuf, mut count, cx - 190.0, cy + 115.0, 78.0, 20.0, 0.52)
+        count = push_obb(mut fbuf, mut count, cx + 190.0, cy - 115.0, 78.0, 20.0, 0.52)
+        count = push_obb(mut fbuf, mut count, cx + 190.0, cy + 115.0, 78.0, 20.0, -0.52)
+        count = push_obb(mut fbuf, mut count, cx, cy - 225.0, 84.0, 18.0, 0.0)
+        count = push_obb(mut fbuf, mut count, cx, cy + 225.0, 84.0, 18.0, 0.0)
+        count = push_circle(mut fbuf, mut count, cx - 395.0, cy, 28.0)
+        count = push_circle(mut fbuf, mut count, cx + 395.0, cy, 28.0)
+    } else {
+        // Arena 6: Heart of the Forge — Concentric alchemical furnace chambers & 4 outer anvil walls
+        count = push_obb(mut fbuf, mut count, cx, cy - 95.0, 56.0, 16.0, 0.0)
+        count = push_obb(mut fbuf, mut count, cx, cy + 95.0, 56.0, 16.0, 0.0)
+        count = push_obb(mut fbuf, mut count, cx - 112.0, cy, 16.0, 52.0, 0.0)
+        count = push_obb(mut fbuf, mut count, cx + 112.0, cy, 16.0, 52.0, 0.0)
+        count = push_obb(mut fbuf, mut count, cx - 260.0, cy - 150.0, 74.0, 18.0, -0.55)
+        count = push_obb(mut fbuf, mut count, cx + 260.0, cy - 150.0, 74.0, 18.0, 0.55)
+        count = push_obb(mut fbuf, mut count, cx - 260.0, cy + 150.0, 74.0, 18.0, 0.55)
+        count = push_obb(mut fbuf, mut count, cx + 260.0, cy + 150.0, 74.0, 18.0, -0.55)
+        count = push_circle(mut fbuf, mut count, cx - 405.0, cy - 140.0, 26.0)
+        count = push_circle(mut fbuf, mut count, cx + 405.0, cy - 140.0, 26.0)
+        count = push_circle(mut fbuf, mut count, cx - 405.0, cy + 140.0, 26.0)
+        count = push_circle(mut fbuf, mut count, cx + 405.0, cy + 140.0, 26.0)
+    }
+
+    ibuf[OFF_CONFIG_I + 6] = count
+}

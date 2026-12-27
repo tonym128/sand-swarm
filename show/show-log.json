@@ -1,8 +1,8 @@
 {
-  "showTitle": "Sand Swarm Arena — WASM Game Show",
+  "showTitle": "Sand Swarm Arena — 4-Way WASM Game Show",
   "season": 1,
-  "status": "Round 3 Complete — SHOCK TWIST: Wildcard v4 (Blood -> WASM) Approaching!",
-  "featuredEpisodeId": "episode-03",
+  "status": "SEASON 1 COMPLETE — CHAMPION CROWNED: v4 BLOODFORGE (66/70)!",
+  "featuredEpisodeId": "finale-winner",
   "episodes": [
     {
       "id": "episode-01",
@@ -38,15 +38,26 @@
       "summary": "All 3 veterans top 60/70! v2 PRISM SANDS sets the veteran benchmark at 65/70 (10/10 Graphics & Fun Factor), v3 SANDSTORM 3D surges +8 to sole #2 (62/70), and v1 Dune Tactics completes a +21 climb (61/70). PLOT TWIST: Trophy locked — Wildcard v4 (Blood language -> WASM + WebGL2) is entering the arena!"
     },
     {
-      "id": "finale-winner",
+      "id": "episode-04",
       "number": 4,
-      "title": "Grand Finale: 4-Way Champion Crowned",
-      "subtitle": "Wildcard v4 Debut + Catch-Up Showdown, Season Recap, Category Awards & Trophy Spotlight.",
-      "status": "upcoming",
+      "title": "Episode 04: The Blood Wildcard",
+      "subtitle": "v4 BLOODFORGE debuts at 57/70, then explodes +9 in Catch-Up to steal #1 by ONE POINT (66/70)!",
+      "status": "ready",
+      "video": "../media/episode-04.mp4",
+      "poster": "../media/episode-04-poster.png",
+      "duration": "1:31",
+      "summary": "The wildcard upset of the century! Compiled from genuine Blood 0.0.24 -> 39 KB WASM + WebGL2, v4 BLOODFORGE debuts as the fastest WebGL2 engine (57/70), then rewrites its granular physics into billowing molten rivers + Blood Siphon + persistent magma scorch cracks to edge v2 (65/70) at 66/70!"
+    },
+    {
+      "id": "finale-winner",
+      "number": 5,
+      "title": "Grand Finale: Season 1 Champion Crowned!",
+      "subtitle": "4-Way Quad Split-Screen Showcase, Evolution Montage, Category Awards & Champion Trophy Spotlight!",
+      "status": "ready",
       "video": "../media/finale-winner.mp4",
       "poster": "../media/finale-winner-poster.png",
-      "duration": null,
-      "summary": "HOLDING FOR WILDCARD v4! The Grand Finale airs once v4 completes its Blood->WASM Debut and Catch-Up Round."
+      "duration": "1:48",
+      "summary": "THE COMPLETE SEASON 1 CELEBRATION! Watch all 4 finalists (v4 BLOODFORGE 66, v2 PRISM SANDS 65, v3 SANDSTORM 3D 62, v1 Dune Tactics 61) in live 4-way quad split-screen, relive the season evolution, celebrate all Category Awards, and crown our Champion!"
     }
   ],
   "decisionsLog": [
@@ -111,45 +122,57 @@
       "phase": "Round 3 • Plot Twist",
       "tag": "Rivalry",
       "title": "SHOCK TWIST: Trophy Put ON HOLD — Wildcard Entry v4 (Blood Language -> WASM + WebGL2) Enters!",
-      "summary": "Just as v2 reached for the trophy, the arena sirens sounded! A 4th wildcard builder (v4) is entering late, compiling from the brand-new Blood systems language directly to WebAssembly + WebGL2, with a Debut + dedicated Catch-Up Round to challenge the 65/70 veteran benchmark.",
-      "outcome": "Grand Finale held! Episode 03 ends on 'WAIT — A CHALLENGER APPROACHES!' cliffhanger."
+      "summary": "Just as v2 reached for the trophy, a 4th wildcard builder (v4 — BLOODFORGE) entered late, compiling genuine Blood 0.0.24 source code into a 35 KB zero-import WebAssembly core + WebGL2 2.5D renderer. On Debut (Round 3B), v4 clocked #1 WebGL2 speed (15.9 avg FPS) and scored 57/70 — shattering every veteran's R1 score — while receiving crisp Catch-Up targets for walnut-knot compression and a signature alchemical hook.",
+      "outcome": "Grand Finale held for v4's Round 4 Catch-Up Iteration!"
+    },
+    {
+      "round": 4,
+      "phase": "Round 4 • Grand Finale",
+      "tag": "Judge Verdict",
+      "title": "WILDCARD UPSET OF THE CENTURY! v4 BLOODFORGE Jumps +9 to 66/70 & Steals Season 1 Crown by 1 Point!",
+      "summary": "In ONE Catch-Up Round, v4 BLOODFORGE: Crucible Ascended raised SEP_RADIUS (9.0->13.4) and cap_visit (12->22) to turn tight knots into billowing molten rivers, added Blood Siphon Surge-recharge combos + persistent glowing magma scorch cracks + 64 rising forge embers + Heart of the Forge 7th arena, and kept #1 WebGL2 speed (15.3 avg / 17-20 live FPS). Earning sole 10/10 Gameplay & 10/10 Change Over Time, v4 edged v2 (65/70, Best Graphics 10/10) by a single point, with v3 (62/70, Best 3D) 3rd and v1 (61/70, Speed Demon & +21 Most Improved) 4th!",
+      "outcome": "Episode 04 & Grand Finale Presentation Video published. Season 1 Trophy awarded to v4 BLOODFORGE!"
     }
   ],
   "galleries": [
     {
-      "round": 1,
-      "title": "Round 01 Captures — First Contact",
+      "round": 4,
+      "title": "Round 04 Grand Finale — v4 BLOODFORGE: Crucible Ascended (66/70 CHAMPION!)",
       "shots": [
-        {"src": "../media/round-01/captures/v3-combat.png", "caption": "v3 SANDSTORM 3D (#1 • 50/70) — Sunlit 3D dunes & basalt pillars"},
-        {"src": "../media/round-01/captures/v3-cam-dramatic.png", "caption": "v3 SANDSTORM 3D — Low Dramatic camera & center crush banner"},
-        {"src": "../media/round-01/captures/v2-combat.png", "caption": "v2 PRISM SANDS (#2 • 47/70) — 2.5D crystal beads & monolith shadows"},
-        {"src": "../media/round-01/captures/v2-2v2-citadel.png", "caption": "v2 PRISM SANDS — 2v2 Citadel luminous trails & overload rings"},
-        {"src": "../media/round-01/captures/v1-combat.png", "caption": "v1 Dune Tactics (#3 • 40/70) — 19.5 FPS vortex encirclement combat"},
-        {"src": "../media/round-01/captures/v1-2v2.png", "caption": "v1 Dune Tactics — Gold-standard Team Sun vs Team Tide 2v2 HUD"}
+        {"src": "../media/round-04/captures/v4-combat.png", "caption": "v4 BLOODFORGE (CHAMPION • 66/70) — Billowing molten rivers & magma scorch cracks"},
+        {"src": "../media/round-04/captures/v4-2v2.png", "caption": "v4 BLOODFORGE — 2v2 Crimson Order vs Aether Order in Heart of the Forge"},
+        {"src": "../media/round-04/captures/v4-hud-action.png", "caption": "v4 BLOODFORGE — Live SIPHON CHAIN & Blood Surge alchemy"},
+        {"src": "../media/round-03b/captures/v4-combat.png", "caption": "v4 BLOODFORGE (R3B Debut • 57/70) — Historic Blood 0.0.24 -> WASM Debut"}
+      ]
+    },
+    {
+      "round": 3,
+      "title": "Round 03 Captures — Veteran Climax (65 / 62 / 61)",
+      "shots": [
+        {"src": "../media/round-03/captures/v2-combat.png", "caption": "v2 PRISM SANDS (#2 Runner-Up • 65/70, 10/10 GFX!) — Prism Crown & single ×6 CRUSH"},
+        {"src": "../media/round-03/captures/v2-2v2.png", "caption": "v2 PRISM SANDS — Recessed obsidian top HUD rail & Prism Surge"},
+        {"src": "../media/round-03/captures/v3-cam-dramatic.png", "caption": "v3 SANDSTORM 3D (#3 • 62/70, Best 3D!) — Alpha-blended plasma embers & 3D dust motes"},
+        {"src": "../media/round-03/captures/v3-combat.png", "caption": "v3 SANDSTORM 3D — Directional monolith wall-pinning & Sandstorm Surge"},
+        {"src": "../media/round-03/captures/v1-combat.png", "caption": "v1 Dune Tactics (#4 • 61/70, +21 Most Improved!) — Full-bleed 16:9 The Sun Dial"},
+        {"src": "../media/round-03/captures/v1-2v2.png", "caption": "v1 Dune Tactics — Zero ghost ticker & Dominance Tug-of-War HUD"}
       ]
     },
     {
       "round": 2,
       "title": "Round 02 Captures — The Counter-Attack",
       "shots": [
-        {"src": "../media/round-02/captures/v2-combat.png", "caption": "v2 PRISM SANDS (NEW #1 • 58/70, +11) — Full-bleed 16:9 Prism Crucible at 6x FPS"},
-        {"src": "../media/round-02/captures/v2-2v2.png", "caption": "v2 PRISM SANDS — 2v2 with aggregate Team 1 vs Team 2 HUD totals"},
-        {"src": "../media/round-02/captures/v1-combat.png", "caption": "v1 Dune Tactics (T-#2 • 54/70, +14!) — Sunlit 2.5D bevel-lit dunes at 30.5 FPS"},
-        {"src": "../media/round-02/captures/v1-2v2.png", "caption": "v1 Dune Tactics — Zero-clip 1280x720 2v2 with Focus Pinch"},
-        {"src": "../media/round-02/captures/v3-combat.png", "caption": "v3 SANDSTORM 3D (T-#2 • 54/70, +4) — Monolith Anvil wall-pin & docked banner"},
-        {"src": "../media/round-02/captures/v3-2v2.png", "caption": "v3 SANDSTORM 3D — Grouped Team Sun vs Team Oasis + X-ray cursor spires"}
+        {"src": "../media/round-02/captures/v2-combat.png", "caption": "v2 PRISM SANDS (58/70, +11) — Full-bleed 16:9 Prism Crucible at 6x FPS"},
+        {"src": "../media/round-02/captures/v1-combat.png", "caption": "v1 Dune Tactics (54/70, +14!) — Sunlit 2.5D bevel-lit dunes at 30.5 FPS"},
+        {"src": "../media/round-02/captures/v3-2v2.png", "caption": "v3 SANDSTORM 3D (54/70, +4) — Grouped Team Sun vs Oasis + X-ray cursor spires"}
       ]
     },
     {
-      "round": 3,
-      "title": "Round 03 Captures — Veteran Climax",
+      "round": 1,
+      "title": "Round 01 Captures — First Contact",
       "shots": [
-        {"src": "../media/round-03/captures/v2-combat.png", "caption": "v2 PRISM SANDS (#1 • 65/70, 10/10 GFX!) — Prism Crown, single ×6 CRUSH badge & HUD rail"},
-        {"src": "../media/round-03/captures/v2-2v2.png", "caption": "v2 PRISM SANDS — Recessed obsidian top HUD rail & Prism Surge"},
-        {"src": "../media/round-03/captures/v3-cam-dramatic.png", "caption": "v3 SANDSTORM 3D (#2 • 62/70, +8) — Alpha-blended plasma embers & 3D dust motes"},
-        {"src": "../media/round-03/captures/v3-combat.png", "caption": "v3 SANDSTORM 3D — Directional monolith wall-pinning & Sandstorm Surge"},
-        {"src": "../media/round-03/captures/v1-combat.png", "caption": "v1 Dune Tactics (#3 • 61/70, +21 Arc!) — Full-bleed 16:9 The Sun Dial & Tactical Surge"},
-        {"src": "../media/round-03/captures/v1-2v2.png", "caption": "v1 Dune Tactics — Zero ghost ticker & Dominance Tug-of-War HUD"}
+        {"src": "../media/round-01/captures/v3-combat.png", "caption": "v3 SANDSTORM 3D (#1 • 50/70) — Sunlit 3D dunes & basalt pillars"},
+        {"src": "../media/round-01/captures/v2-combat.png", "caption": "v2 PRISM SANDS (#2 • 47/70) — 2.5D crystal beads & monolith shadows"},
+        {"src": "../media/round-01/captures/v1-2v2.png", "caption": "v1 Dune Tactics (#3 • 40/70) — 19.5 FPS vortex encirclement & 2v2 HUD"}
       ]
     }
   ]

@@ -1,0 +1,286 @@
+{
+  "entry": "v4",
+  "round": "04",
+  "steps": [
+    {
+      "action": "navigate",
+      "label": "load-title",
+      "title": "BLOODFORGE — Sand Swarm v4 (Blood WASM + WebGL2)",
+      "wasmLoads": [
+        {
+          "method": "instantiate",
+          "bytes": 39289,
+          "ts": 552.1000000238419
+        }
+      ]
+    },
+    {
+      "action": "eval",
+      "label": "check-title-overflow",
+      "value": {
+        "scrollH": 720,
+        "innerH": 720,
+        "overflow": false
+      }
+    },
+    {
+      "action": "screenshot",
+      "label": "title-screen",
+      "file": "/home/tonym/Projects/games/pc/swarm/media/round-04/captures/v4-title.png"
+    },
+    {
+      "action": "clickSelector",
+      "label": "open-mp-tab",
+      "ok": true
+    },
+    {
+      "action": "screenshot",
+      "label": "mp-setup",
+      "file": "/home/tonym/Projects/games/pc/swarm/media/round-04/captures/v4-mp-setup.png"
+    },
+    {
+      "action": "clickSelector",
+      "label": "start-mp-match",
+      "ok": true
+    },
+    {
+      "action": "maneuver",
+      "label": "mp-play"
+    },
+    {
+      "action": "screenshot",
+      "label": "mp-live",
+      "file": "/home/tonym/Projects/games/pc/swarm/media/round-04/captures/v4-mp-live.png"
+    },
+    {
+      "action": "clickSelector",
+      "label": "back-to-menu",
+      "ok": true
+    },
+    {
+      "action": "clickSelector",
+      "label": "select-sp-tab",
+      "ok": true
+    },
+    {
+      "action": "clickText",
+      "label": "test-3p",
+      "clicked": {
+        "x": 316.171875,
+        "y": 330.921875,
+        "text": "3P FFA"
+      }
+    },
+    {
+      "action": "clickText",
+      "label": "test-4p",
+      "clicked": {
+        "x": 432.296875,
+        "y": 330.921875,
+        "text": "4P FFA"
+      }
+    },
+    {
+      "action": "clickText",
+      "label": "test-2v2",
+      "clicked": {
+        "x": 548.421875,
+        "y": 330.921875,
+        "text": "2v2 Teams"
+      }
+    },
+    {
+      "action": "clickText",
+      "label": "select-1v1",
+      "clicked": {
+        "x": 200.0546875,
+        "y": 330.921875,
+        "text": "1v1 Duel"
+      }
+    },
+    {
+      "action": "clickText",
+      "label": "select-arena7",
+      "clicked": {
+        "x": 1007.8671875,
+        "y": 362.921875,
+        "text": "Heart of the Forge"
+      }
+    },
+    {
+      "action": "clickSelector",
+      "label": "start-sp-1v1",
+      "ok": true
+    },
+    {
+      "action": "resetFps",
+      "label": "reset-fps-sp"
+    },
+    {
+      "action": "recordVideo",
+      "label": "record-sp-gameplay-with-surge",
+      "video": {
+        "path": "/home/tonym/Projects/games/pc/swarm/media/round-04/captures/v4-gameplay.mp4",
+        "capturedRawFrames": 192,
+        "outputFrames": 361,
+        "fps": 30,
+        "probe": {
+          "codec_name": "h264",
+          "width": 1280,
+          "height": 720,
+          "pix_fmt": "yuv420p",
+          "r_frame_rate": "30/1",
+          "duration": "12.033333",
+          "side_data_list": [
+            {}
+          ]
+        }
+      }
+    },
+    {
+      "action": "measureFps",
+      "label": "measure-sp-fps",
+      "fps": {
+        "samples": 248,
+        "avgFps": 15.3,
+        "p10Fps": 10,
+        "minFps": 2.6,
+        "recentSamples": [
+          16,
+          16,
+          16.4,
+          16.9,
+          11.6,
+          12,
+          12.4,
+          11.6,
+          10.9,
+          11.7
+        ],
+        "wasmLoads": [
+          {
+            "method": "instantiate",
+            "bytes": 39289,
+            "ts": 552.1000000238419
+          }
+        ]
+      }
+    },
+    {
+      "action": "screenshot",
+      "label": "sp-hud-after-combat",
+      "file": "/home/tonym/Projects/games/pc/swarm/media/round-04/captures/v4-hud-action.png"
+    },
+    {
+      "action": "clickSelector",
+      "label": "test-pause",
+      "ok": true
+    },
+    {
+      "action": "clickSelector",
+      "label": "test-resume",
+      "ok": true
+    },
+    {
+      "action": "eval",
+      "label": "check-hook-1v1",
+      "value": {
+        "version": "v4",
+        "mode": "1v1",
+        "state": "playing",
+        "sandCounts": [
+          950,
+          1027
+        ],
+        "fps": 15
+      }
+    },
+    {
+      "action": "eval",
+      "label": "quick-2v2-alchemist-ring",
+      "value": {
+        "mode": "2v2",
+        "arenaId": 2,
+        "state": "playing",
+        "sandCounts": [
+          800,
+          800,
+          800,
+          800
+        ]
+      }
+    },
+    {
+      "action": "maneuver",
+      "label": "play-2v2"
+    },
+    {
+      "action": "screenshot",
+      "label": "2v2-battle",
+      "file": "/home/tonym/Projects/games/pc/swarm/media/round-04/captures/v4-2v2.png"
+    }
+  ],
+  "screenshots": [
+    "/home/tonym/Projects/games/pc/swarm/media/round-04/captures/v4-title.png",
+    "/home/tonym/Projects/games/pc/swarm/media/round-04/captures/v4-mp-setup.png",
+    "/home/tonym/Projects/games/pc/swarm/media/round-04/captures/v4-mp-live.png",
+    "/home/tonym/Projects/games/pc/swarm/media/round-04/captures/v4-combat.png",
+    "/home/tonym/Projects/games/pc/swarm/media/round-04/captures/v4-hud-action.png",
+    "/home/tonym/Projects/games/pc/swarm/media/round-04/captures/v4-2v2.png"
+  ],
+  "videos": [
+    {
+      "path": "/home/tonym/Projects/games/pc/swarm/media/round-04/captures/v4-gameplay.mp4",
+      "capturedRawFrames": 192,
+      "outputFrames": 361,
+      "fps": 30,
+      "probe": {
+        "codec_name": "h264",
+        "width": 1280,
+        "height": 720,
+        "pix_fmt": "yuv420p",
+        "r_frame_rate": "30/1",
+        "duration": "12.033333",
+        "side_data_list": [
+          {}
+        ]
+      }
+    }
+  ],
+  "fps": {
+    "samples": 248,
+    "avgFps": 15.3,
+    "p10Fps": 10,
+    "minFps": 2.6,
+    "recentSamples": [
+      16,
+      16,
+      16.4,
+      16.9,
+      11.6,
+      12,
+      12.4,
+      11.6,
+      10.9,
+      11.7
+    ],
+    "wasmLoads": [
+      {
+        "method": "instantiate",
+        "bytes": 39289,
+        "ts": 552.1000000238419
+      }
+    ]
+  },
+  "webglInfo": {
+    "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+  },
+  "telemetry": {
+    "consoleErrors": [],
+    "consoleWarnings": [],
+    "pageErrors": [],
+    "networkErrors": []
+  },
+  "ok": true
+}

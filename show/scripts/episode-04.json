@@ -1,0 +1,138 @@
+{
+  "episode_badge": "SAND SWARM • EPISODE 04",
+  "round_badge": "ROUND 04: THE BLOOD WILDCARD",
+  "music_style": "tension",
+  "voice": {
+    "voice": "am_michael",
+    "speed": 1.08
+  },
+  "scenes": [
+    {
+      "type": "title_card",
+      "kicker": "WILDCARD DEBUT & CATCH-UP SHOWDOWN",
+      "title": "EPISODE 04: THE BLOOD WILDCARD",
+      "subtitle": "An Experimental New Language Walks Into A 65-Point Veteran Arena!",
+      "narration": "Welcome to Episode Four of Sand Swarm Arena! Three battle-hardened veterans peaked between sixty-one and sixty-five points. Now, a shock fourth contender forged in the brand-new Blood programming language gets two swings to shock the world!",
+      "sfx": "hit",
+      "min_duration": 6.5,
+      "contestants": [
+        {"id": "v4", "name": "BLOODFORGE", "stack": "Blood 0.0.24 -> WASM"},
+        {"id": "v2", "name": "PRISM SANDS", "stack": "Veteran #1 • 65/70"},
+        {"id": "v3", "name": "SANDSTORM 3D", "stack": "Veteran #2 • 62/70"},
+        {"id": "v1", "name": "Dune Tactics", "stack": "Veteran #3 • 61/70"}
+      ]
+    },
+    {
+      "type": "contestant_spotlight",
+      "entry_id": "v4",
+      "name": "BLOODFORGE (Debut)",
+      "stack": "Blood 0.0.24 -> 35 KB WASM + WebGL2",
+      "badge": "DEBUT • 57/70!",
+      "media": "/home/tonym/Projects/games/pc/swarm/media/round-03b/captures/v4-gameplay.mp4",
+      "media_label": "ROUND 3B DEBUT • V4 BLOODFORGE",
+      "score": 57,
+      "highlights": [
+        "100% genuine .blood -> 35 KB zero-import WASM!",
+        "#1 WebGL2 speed on Day One (15.9 avg FPS!)",
+        "Shattered every veteran's Round 1 debut (57/70)",
+        "Critique: tight walnut knots & needed own hook"
+      ],
+      "narration": "On its very first swing, V4 Bloodforge compiled genuine Blood source code into a thirty-five kilobyte zero-import WebAssembly core — and instantly became the fastest WebGL2 engine in the show! It shattered every veteran's debut at fifty-seven points, yet still trailed V2 by eight due to tight walnut-knot clumping.",
+      "sfx": "whoosh",
+      "min_duration": 9.0
+    },
+    {
+      "type": "contestant_spotlight",
+      "entry_id": "v4",
+      "name": "BLOODFORGE: Ascended",
+      "stack": "Blood 0.0.24 -> 39 KB WASM + WebGL2",
+      "badge": "CATCH-UP • +9 PTS!",
+      "media": "/home/tonym/Projects/games/pc/swarm/media/round-04/captures/v4-gameplay.mp4",
+      "media_label": "ROUND 04 CATCH-UP • CRUCIBLE ASCENDED",
+      "score": 66,
+      "delta": "+9",
+      "highlights": [
+        "Voluminous molten rivers — zero walnut knots!",
+        "Blood Siphon refills Surge energy on crushes!",
+        "Persistent magma scorch cracks + 64 forge embers",
+        "7th arena Heart of the Forge at 15.3 avg FPS!"
+      ],
+      "narration": "Then came the Catch-Up Round of a lifetime! Bloodforge rebuilt its granular physics into billowing molten rivers, burned persistent glowing magma scorch cracks into the basalt floor, and unleashed Blood Siphon — letting encirclement crushes refill your Surge gauge in real time!",
+      "sfx": "whoosh",
+      "min_duration": 9.0
+    },
+    {
+      "type": "gallery_montage",
+      "speaker": "ANALYST",
+      "voice": "af_heart",
+      "speed": 1.08,
+      "title": "BEFORE & AFTER: BLOODFORGE'S +9 CATCH-UP LEAP",
+      "narration": "Compare Debut to Catch-Up side by side! Tight compressed knots exploded into wide molten rivers, blazing Siphon Chain combos, and glowing volcanic fracture scars — earning sole ten-out-of-ten Gameplay!",
+      "sfx": "chime",
+      "min_duration": 7.0,
+      "items": [
+        {
+          "entry_id": "v4",
+          "name": "R3B Debut (57/70)",
+          "media": "/home/tonym/Projects/games/pc/swarm/media/round-03b/captures/v4-hud-action.png",
+          "note": "Fastest WebGL2 debut, but dense swarms compressed into tight knots"
+        },
+        {
+          "entry_id": "v4",
+          "name": "R4 Ascended (66/70)",
+          "media": "/home/tonym/Projects/games/pc/swarm/media/round-04/captures/v4-2v2.png",
+          "note": "Lush billowing molten rivers, magma scorch cracks & Blood Siphon!"
+        }
+      ]
+    },
+    {
+      "type": "scoreboard_reveal",
+      "speaker": "JUDGE",
+      "voice": "bm_george",
+      "speed": 1.04,
+      "title": "FINAL 4-WAY SEASON STANDINGS",
+      "subtitle": "ALL 4 PASSED 7/7 HARD GATES • THE CLOSEST FINISH IMAGINABLE!",
+      "narration": "The final four-way scores are sealed! Fourth, V1 Dune Tactics at sixty-one. Third, V3 Sandstorm 3D at sixty-two. Runner-up by a single point, V2 Prism Sands at sixty-five. And stealing the Season Championship with sixty-six out of seventy: Wildcard V4 Bloodforge!",
+      "sfx": "fanfare",
+      "min_duration": 10.5,
+      "rows": [
+        {
+          "rank": 1,
+          "entry_id": "v4",
+          "name": "BLOODFORGE",
+          "stack": "Blood 0.0.24 + WebGL2",
+          "total": 66,
+          "delta": 9,
+          "scores": {"fun": 9, "gameplay": 10, "gameLoop": 9, "replayability": 9, "graphics": 9, "funFactor": 10, "changeOverTime": 10}
+        },
+        {
+          "rank": 2,
+          "entry_id": "v2",
+          "name": "PRISM SANDS",
+          "stack": "C++17 + WebGL2 2.5D",
+          "total": 65,
+          "delta": 18,
+          "scores": {"fun": 9, "gameplay": 9, "gameLoop": 9, "replayability": 9, "graphics": 10, "funFactor": 10, "changeOverTime": 9}
+        },
+        {
+          "rank": 3,
+          "entry_id": "v3",
+          "name": "SANDSTORM 3D",
+          "stack": "Rust + WebGL2 3D",
+          "total": 62,
+          "delta": 12,
+          "scores": {"fun": 9, "gameplay": 9, "gameLoop": 9, "replayability": 8, "graphics": 9, "funFactor": 9, "changeOverTime": 9}
+        },
+        {
+          "rank": 4,
+          "entry_id": "v1",
+          "name": "Dune Tactics",
+          "stack": "Rust + Canvas2D 2.5D",
+          "total": 61,
+          "delta": 21,
+          "scores": {"fun": 9, "gameplay": 9, "gameLoop": 9, "replayability": 9, "graphics": 8, "funFactor": 8, "changeOverTime": 9}
+        }
+      ]
+    }
+  ]
+}

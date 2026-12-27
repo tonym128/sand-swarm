@@ -1,5 +1,23 @@
 {
-  "currentRound": 3,
+  "currentRound": 4,
+  "seasonComplete": true,
+  "champion": {
+    "id": "v4",
+    "name": "BLOODFORGE: Crucible Ascended",
+    "total": 66,
+    "margin": 1,
+    "runnerUp": "v2"
+  },
+  "awards": [
+    { "title": "Overall Season Champion", "winner": "v4", "note": "66/70 — Shock Blood->WASM Wildcard upset by 1 point!" },
+    { "title": "Best Graphics & Art Direction", "winner": "v2", "note": "Sole 10/10 Graphics — luminous 2.5D crystal refraction & pre-baked WebGL2 FBOs" },
+    { "title": "Best Physics & Gameplay Feel", "winner": "v4", "note": "Sole 10/10 Gameplay — voluminous molten rivers, deferred deaths, directional anvil pins & Blood Siphon" },
+    { "title": "Best 3D Spectacle & Camera Craft", "winner": "v3", "note": "Only true 3D diorama with vertical dune mounding, orbit cameras & victory orbit" },
+    { "title": "Speed Demon Award", "winner": "v1", "note": "Fastest overall engine (30.5 FPS R2, #1 solo speed in full-bleed 16:9 R3)" },
+    { "title": "Season Most Improved (Veteran Arc)", "winner": "v1", "note": "+21 points from Round 1 (40 -> 61/70)" },
+    { "title": "Greatest Engineering Rescue", "winner": "v2", "note": "6x real SwiftShader FPS jump via pre-baked WebGL2 FBOs (2.6 -> 15 FPS)" },
+    { "title": "Crowd Favorite / Plot Twist MVP", "winner": "v4", "note": "Genuine blood 0.0.24 -> 39KB zero-import WASM outrunning C++17 & Rust WebGL2!" }
+  ],
   "categories": [
     "fun",
     "gameplay",
@@ -58,8 +76,8 @@
             "changeOverTime": 9
           },
           "total": 61,
-          "rank": 3,
-          "summary": "Epic +21 season arc! Full-bleed 16:9 widescreen, zero ghost ticker, overheat Tactical Surge, best combat pacing & 100% kill attribution, 7th arena (The Sun Dial), wind motes, slow-mo climax, and #1 solo speed."
+          "rank": 4,
+          "summary": "Final #4 (61/70) — Epic +21 veteran comeback & Speed Demon Award! Full-bleed 16:9 widescreen, overheat Tactical Surge, best combat pacing & 100% kill attribution, 7th arena (The Sun Dial), and #1 solo speed."
         }
       ]
     },
@@ -111,8 +129,8 @@
             "changeOverTime": 9
           },
           "total": 65,
-          "rank": 1,
-          "summary": "Veteran Benchmark #1 (+7) with our first perfect 10s (Graphics 10, Fun Factor 10)! Dominance-checked 4-tier encirclement, single de-clustered crush callouts, recessed top HUD safe rail, Prism Surge, 7th arena (Prism Crown), & slow-mo climax — Championship on hold for Wildcard v4!"
+          "rank": 2,
+          "summary": "Final #2 Runner-Up (65/70, just 1 pt off Champion!) & Best Graphics (10/10)! 6x WebGL2 FBO rescue, 4-tier dominance encirclement, single crush pills, recessed top HUD safe rail, Prism Surge, 7th arena & slow-mo climax."
         }
       ]
     },
@@ -164,8 +182,46 @@
             "changeOverTime": 9
           },
           "total": 62,
-          "rank": 2,
-          "summary": "Sole #2 (+8)! Gold-standard directional monolith anvil math (dot > 0.28 + 1.25x dominance), crisp alpha-blended plasma embers (zero white blowout!), zero-scrollbar 3x2 modal, Sandstorm Surge, 84 3D dust motes, backface culling, and victory camera orbit!"
+          "rank": 3,
+          "summary": "Final #3 (62/70) & Best 3D Spectacle Award! Only true 3D diorama, gold-standard directional monolith anvil math (dot > 0.28 + 1.25x dominance), crisp alpha-blended plasma embers, Sandstorm Surge, 84 3D dust motes & victory orbit."
+        }
+      ]
+    },
+    {
+      "id": "v4",
+      "name": "BLOODFORGE",
+      "tagline": "Crucible Ascended — Alchemical obsidian & molten sand warfare compiled from Blood to WebAssembly + WebGL2",
+      "stack": "Blood 0.0.24 WASM + WebGL2 2.5D + Web Audio",
+      "rounds": [
+        {
+          "round": 3,
+          "scores": {
+            "fun": 8,
+            "gameplay": 8,
+            "gameLoop": 9,
+            "replayability": 8,
+            "graphics": 8,
+            "funFactor": 8,
+            "changeOverTime": 8
+          },
+          "total": 57,
+          "rank": 4,
+          "summary": "Historic Wildcard Debut (57/70 — shatters every veteran R1 score!) with genuine 35KB Blood->WASM at #1 WebGL2 speed (15.9 avg FPS), day-one veteran loop polish, directional anvil pins & Blood Surge; needs fuller granular volume and a signature BLOODFORGE alchemical hook in Round 4 Catch-Up!"
+        },
+        {
+          "round": 4,
+          "scores": {
+            "fun": 9,
+            "gameplay": 10,
+            "gameLoop": 9,
+            "replayability": 9,
+            "graphics": 9,
+            "funFactor": 10,
+            "changeOverTime": 10
+          },
+          "total": 66,
+          "rank": 1,
+          "summary": "OVERALL SEASON CHAMPION (66/70, +9 Catch-Up Upset by 1 pt!) — Genuine Blood 0.0.24 -> 39KB WASM at #1 WebGL2 speed (15.3 avg / 17-20 live FPS), lush voluminous molten rivers, Blood Siphon Surge-recharge combo, persistent magma scorch cracks, 64 rising forge embers & Heart of the Forge!"
         }
       ]
     }

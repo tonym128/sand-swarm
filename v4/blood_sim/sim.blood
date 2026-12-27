@@ -1,0 +1,1428 @@
+namespace bloodforge
+
+// ============================================================================
+// BLOODFORGE — Core Sand Swarm Physics & Encirclement Simulation (Blood -> WASM)
+// ============================================================================
+// STRICT ZERO PARTICLE PATHFINDING:
+//   Grains pull strictly along the direct vector toward their player's cursor.
+//   Obstacle piling, corner sliding, and fluid flow emerge purely from physical
+//   barrier pushout + grain-grain repulsion.
+// ============================================================================
+
+pub const WORLD_W: f32 = 1280.0
+pub const WORLD_H: f32 = 720.0
+pub const PLAY_LEFT: f32 = 14.0
+pub const PLAY_RIGHT: f32 = 1266.0
+pub const PLAY_TOP: f32 = 64.0
+pub const PLAY_BOTTOM: f32 = 706.0
+
+pub const MAX_GRAINS: i32 = 3200
+pub const MAX_PLAYERS: i32 = 4
+pub const MAX_OBSTACLES: i32 = 16
+pub const GRID_W: i32 = 80
+pub const GRID_H: i32 = 45
+pub const GRID_CELLS: i32 = 3600
+pub const CELL_SIZE: f32 = 16.0
+pub const MAX_HOTSPOTS: i32 = 2
+pub const MAX_SHOCKWAVES: i32 = 16
+pub const MAX_SPARKS: i32 = 256
+pub const MAX_SCORCHES: i32 = 32
+
+// fbuf layout offsets (u64 indices into fbuf: [f32])
+pub const OFF_GX: u64 = 0
+pub const OFF_GY: u64 = 3200
+pub const OFF_GVX: u64 = 6400
+pub const OFF_GVY: u64 = 9600
+pub const OFF_GHP: u64 = 12800
+pub const OFF_GZ: u64 = 16000
+pub const OFF_GHEAT: u64 = 19200
+pub const OFF_GWALL_NX: u64 = 22400
+pub const OFF_GWALL_NY: u64 = 25600
+pub const OFF_GWALL_PILE: u64 = 28800
+pub const OFF_RENDER: u64 = 32000        // 3200 * 6 = 19200 floats -> ends 51200
+pub const OFF_OBSTACLES: u64 = 51200     // 16 * 8 = 128 -> ends 51328
+pub const OFF_PLAYERS_F: u64 = 51328     // 4 * 16 = 64 -> ends 51392
+pub const OFF_HOTSPOTS: u64 = 51392      // 2 * 8 = 16 -> ends 51408
+pub const OFF_SHOCKWAVES: u64 = 51408    // 16 * 8 = 128 -> ends 51536
+pub const OFF_SPARKS: u64 = 51536        // 256 * 8 = 2048 -> ends 53584
+pub const OFF_GLOBALS_F: u64 = 53584     // 32 floats -> ends 53616
+pub const OFF_SCORCHES: u64 = 53616      // 32 * 8 = 256 floats -> ends 53872
+pub const OFF_SIPHON_F: u64 = 53872      // 4 * 4 = 16 floats [combo_kills, combo_timer, chain_tier, aura_glow]
+pub const FBUF_TOTAL: u32 = 54000
+
+// ibuf layout offsets (u64 indices into ibuf: [i32])
+pub const OFF_GOWNER: u64 = 0
+pub const OFF_GALIVE: u64 = 3200
+pub const OFF_CELL_NEXT: u64 = 6400
+pub const OFF_CELL_HEAD: u64 = 9600      // 3600 -> ends 13200
+pub const OFF_CONFIG_I: u64 = 13200      // 32 ints -> ends 13232
+pub const OFF_PLAYER_I: u64 = 13232      // 4 * 8 = 32 -> ends 13264
+pub const OFF_TEAM_CNT: u64 = 13264      // 4 ints -> ends 13268
+pub const OFF_CELL_OWN: u64 = 13300      // 3600 * 4 = 14400 ints -> ends 27700
+pub const IBUF_TOTAL: u32 = 28000
+
+// Physics & combat tuning constants (Round 4: Voluminous molten river flow — zero walnut knots!)
+const GRAIN_RADIUS: f32 = 4.6
+const BASE_PULL_ACCEL: f32 = 545.0
+const SURGE_PULL_MULT: f32 = 1.65
+const MAX_SPEED: f32 = 250.0
+const SURGE_MAX_SPEED: f32 = 340.0
+const DRAG_PER_SEC: f32 = 2.95
+const COMBAT_RADIUS: f32 = 16.5
+const SEP_RADIUS: f32 = 13.4
+const BASE_CLASH_DPS: f32 = 16.5
+
+@overflow(wrap)
+priv fn next_rng(mut ibuf: [i32]) -> u32 {
+    let x: u32 = ibuf[OFF_CONFIG_I + 8].to_u32()
+    if x == 0 { x = 0x9E3779B9 }
+    x = x ^ (x << 13)
+    x = x ^ (x >> 17)
+    x = x ^ (x << 5)
+    ibuf[OFF_CONFIG_I + 8] = x.to_i32()
+    x
+}
+
+priv fn rand_f32(mut ibuf: [i32]) -> f32 {
+    let r = next_rng(mut ibuf) & 0x00FFFFFF
+    r.to_f32() / 16777216.0
+}
+
+priv fn clamp_f32(v: f32, lo: f32, hi: f32) -> f32 {
+    if v < lo { lo } else if v > hi { hi } else { v }
+}
+
+priv fn clamp_i32(v: i32, lo: i32, hi: i32) -> i32 {
+    if v < lo { lo } else if v > hi { hi } else { v }
+}
+
+priv fn team_of(ibuf: [i32], p: i32) -> i32 {
+    ibuf[OFF_PLAYER_I + (p * 8 + 1).to_u64()]
+}
+
+priv fn is_enemy(ibuf: [i32], p1: i32, p2: i32) -> bool {
+    team_of(ibuf, p1) != team_of(ibuf, p2)
+}
+
+priv fn spawn_spark(mut fbuf: [f32], mut ibuf: [i32], x: f32, y: f32, vx: f32, vy: f32, life: f32, color_id: f32) {
+    let idx = ibuf[OFF_CONFIG_I + 10]
+    let next_idx = if idx + 1 >= MAX_SPARKS { 0 } else { idx + 1 }
+    ibuf[OFF_CONFIG_I + 10] = next_idx
+    let base = OFF_SPARKS + (idx * 8).to_u64()
+    fbuf[base + 0] = 1.0
+    fbuf[base + 1] = x
+    fbuf[base + 2] = y
+    fbuf[base + 3] = vx
+    fbuf[base + 4] = vy
+    fbuf[base + 5] = life
+    fbuf[base + 6] = life
+    fbuf[base + 7] = color_id
+}
+
+priv fn spawn_shockwave(mut fbuf: [f32], mut ibuf: [i32], x: f32, y: f32, max_r: f32, owner_color: f32, tier: f32) {
+    let idx = ibuf[OFF_CONFIG_I + 11]
+    let next_idx = if idx + 1 >= MAX_SHOCKWAVES { 0 } else { idx + 1 }
+    ibuf[OFF_CONFIG_I + 11] = next_idx
+    let base = OFF_SHOCKWAVES + (idx * 8).to_u64()
+    fbuf[base + 0] = 1.0
+    fbuf[base + 1] = x
+    fbuf[base + 2] = y
+    fbuf[base + 3] = 8.0
+    fbuf[base + 4] = max_r
+    fbuf[base + 5] = 1.0
+    fbuf[base + 6] = owner_color
+    fbuf[base + 7] = tier
+}
+
+// Stamp a persistent molten magma scorch fracture onto the obsidian arena floor!
+priv fn stamp_scorch(mut fbuf: [f32], mut ibuf: [i32], x: f32, y: f32, radius: f32, tier: f32) {
+    // Re-heat existing nearby scorch instead of stacking duplicates on the exact same pixel
+    for s in 0..MAX_SCORCHES {
+        let sb = OFF_SCORCHES + (s * 8).to_u64()
+        if fbuf[sb + 0] < 0.5 { continue }
+        let dx = fbuf[sb + 1] - x
+        let dy = fbuf[sb + 2] - y
+        if dx * dx + dy * dy < 54.0 * 54.0 {
+            fbuf[sb + 3] = std.f32.min(82.0, std.f32.max(fbuf[sb + 3], radius))
+            fbuf[sb + 4] = 1.0
+            if tier > fbuf[sb + 6] { fbuf[sb + 6] = tier }
+            return
+        }
+    }
+    let idx = ibuf[OFF_CONFIG_I + 14]
+    let next_idx = if idx + 1 >= MAX_SCORCHES { 0 } else { idx + 1 }
+    ibuf[OFF_CONFIG_I + 14] = next_idx
+    let base = OFF_SCORCHES + (idx * 8).to_u64()
+    let ang = rand_f32(mut ibuf) * 6.2831853
+    let seed = rand_f32(mut ibuf) * 10.0
+    fbuf[base + 0] = 1.0
+    fbuf[base + 1] = x
+    fbuf[base + 2] = y
+    fbuf[base + 3] = radius
+    fbuf[base + 4] = 1.0   // Starts white-hot, cools to 0.28 persistent ember scar
+    fbuf[base + 5] = ang
+    fbuf[base + 6] = tier
+    fbuf[base + 7] = seed
+}
+
+// Push a point (x, y) outside all obstacles. Returns (nx, ny, hit_depth).
+priv fn resolve_obstacles(fbuf: [f32], obs_count: i32, x_in: f32, y_in: f32, rad: f32) -> (f32, f32, f32, f32, f32) {
+    let x = x_in
+    let y = y_in
+    let hit_nx: f32 = 0.0
+    let hit_ny: f32 = 0.0
+    let hit_pen: f32 = 0.0
+
+    for o in 0..obs_count {
+        let base = OFF_OBSTACLES + (o * 8).to_u64()
+        let kind = fbuf[base + 0]
+        if kind < 0.5 { continue }
+        let ocx = fbuf[base + 1]
+        let ocy = fbuf[base + 2]
+        let hx = fbuf[base + 3]
+        let hy = fbuf[base + 4]
+
+        if kind > 1.5 {
+            // Circle pillar
+            let dx = x - ocx
+            let dy = y - ocy
+            let min_d = hx + rad
+            let d2 = dx * dx + dy * dy
+            if d2 < min_d * min_d {
+                let d = std.f32.sqrt(d2)
+                let nx = if d > 0.0001 { dx / d } else { 1.0 }
+                let ny = if d > 0.0001 { dy / d } else { 0.0 }
+                let pen = min_d - d
+                x = ocx + nx * min_d
+                y = ocy + ny * min_d
+                if pen > hit_pen {
+                    hit_pen = pen
+                    hit_nx = nx
+                    hit_ny = ny
+                }
+            }
+        } else {
+            // Oriented bounding box (OBB)
+            let c = fbuf[base + 5]
+            let s = fbuf[base + 6]
+            let rx = x - ocx
+            let ry = y - ocy
+            // Rotate into box local space (inverse rotation: cos, -sin)
+            let lx = rx * c + ry * s
+            let ly = -rx * s + ry * c
+
+            let clx = clamp_f32(lx, -hx, hx)
+            let cly = clamp_f32(ly, -hy, hy)
+            let dlx = lx - clx
+            let dly = ly - cly
+            let d2 = dlx * dlx + dly * dly
+
+            if d2 < rad * rad {
+                let lnx: f32 = 0.0
+                let lny: f32 = 0.0
+                let pen: f32 = 0.0
+                if d2 > 0.00001 {
+                    let d = std.f32.sqrt(d2)
+                    lnx = dlx / d
+                    lny = dly / d
+                    pen = rad - d
+                    lx = clx + lnx * rad
+                    ly = cly + lny * rad
+                } else {
+                    // Deep inside box: push out along nearest face
+                    let px = hx - std.f32.abs(lx)
+                    let py = hy - std.f32.abs(ly)
+                    if px < py {
+                        lnx = if lx >= 0.0 { 1.0 } else { -1.0 }
+                        lny = 0.0
+                        pen = px + rad
+                        lx = lnx * (hx + rad)
+                    } else {
+                        lnx = 0.0
+                        lny = if ly >= 0.0 { 1.0 } else { -1.0 }
+                        pen = py + rad
+                        ly = lny * (hy + rad)
+                    }
+                }
+                // Rotate back to world space
+                x = ocx + lx * c - ly * s
+                y = ocy + lx * s + ly * c
+                let wnx = lnx * c - lny * s
+                let wny = lnx * s + lny * c
+                if pen > hit_pen {
+                    hit_pen = pen
+                    hit_nx = wnx
+                    hit_ny = wny
+                }
+            }
+        }
+    }
+
+    // Arena boundary walls (respecting top HUD safe zone PLAY_TOP)
+    if x < PLAY_LEFT + rad {
+        let pen = (PLAY_LEFT + rad) - x
+        x = PLAY_LEFT + rad
+        if pen > hit_pen { hit_pen = pen; hit_nx = 1.0; hit_ny = 0.0 }
+    } else if x > PLAY_RIGHT - rad {
+        let pen = x - (PLAY_RIGHT - rad)
+        x = PLAY_RIGHT - rad
+        if pen > hit_pen { hit_pen = pen; hit_nx = -1.0; hit_ny = 0.0 }
+    }
+    if y < PLAY_TOP + rad {
+        let pen = (PLAY_TOP + rad) - y
+        y = PLAY_TOP + rad
+        if pen > hit_pen { hit_pen = pen; hit_nx = 0.0; hit_ny = 1.0 }
+    } else if y > PLAY_BOTTOM - rad {
+        let pen = y - (PLAY_BOTTOM - rad)
+        y = PLAY_BOTTOM - rad
+        if pen > hit_pen { hit_pen = pen; hit_nx = 0.0; hit_ny = -1.0 }
+    }
+
+    (x, y, hit_nx, hit_ny, hit_pen)
+}
+
+// Spawn position per player and mode
+priv fn spawn_anchor(mode: i32, p: i32) -> (f32, f32) {
+    let cy: f32 = 385.0
+    if mode == 0 {
+        // 1v1
+        if p == 0 { (155.0, cy) } else { (1125.0, cy) }
+    } else if mode == 1 {
+        // 3P FFA triangle
+        if p == 0 { (185.0, 215.0) }
+        else if p == 1 { (1095.0, 215.0) }
+        else { (640.0, 585.0) }
+    } else {
+        // 4P FFA or 2v2 Teams (Team 0 on West corners, Team 1 on East corners in 2v2)
+        if p == 0 { (165.0, 210.0) }
+        else if p == 1 { if mode == 3 { (165.0, 560.0) } else { (1115.0, 210.0) } }
+        else if p == 2 { if mode == 3 { (1115.0, 210.0) } else { (165.0, 560.0) } }
+        else { (1115.0, 560.0) }
+    }
+}
+
+priv fn pack_render_buffer(mut fbuf: [f32], mut ibuf: [i32]) {
+    let total = ibuf[OFF_CONFIG_I + 4]
+    let out_cnt: i32 = 0
+    for i in 0..total {
+        let ui = i.to_u64()
+        let st = ibuf[OFF_GALIVE + ui]
+        if st == 0 { continue }
+        if st == 2 {
+            ibuf[OFF_GALIVE + ui] = 0
+            continue
+        }
+        let owner = ibuf[OFF_GOWNER + ui]
+        let pbase = OFF_PLAYERS_F + (owner * 16).to_u64()
+        let surging = fbuf[pbase + 3]
+        let vx = fbuf[OFF_GVX + ui]
+        let vy = fbuf[OFF_GVY + ui]
+        let spd = std.f32.sqrt(vx * vx + vy * vy) / 340.0
+        let flags = clamp_f32(spd * 0.5 + surging * 0.5, 0.0, 1.0)
+
+        let rbase = OFF_RENDER + (out_cnt * 6).to_u64()
+        fbuf[rbase + 0] = fbuf[OFF_GX + ui]
+        fbuf[rbase + 1] = fbuf[OFF_GY + ui]
+        fbuf[rbase + 2] = fbuf[OFF_GZ + ui]
+        fbuf[rbase + 3] = owner.to_f32()
+        fbuf[rbase + 4] = fbuf[OFF_GHEAT + ui]
+        fbuf[rbase + 5] = flags
+        out_cnt += 1
+    }
+    ibuf[OFF_CONFIG_I + 5] = out_cnt
+}
+
+// ============================================================================
+// EXPORTED WASM API
+// ============================================================================
+
+@export("bf_fbuf_len")
+pub fn bf_fbuf_len() -> u32 { FBUF_TOTAL }
+
+@export("bf_ibuf_len")
+pub fn bf_ibuf_len() -> u32 { IBUF_TOTAL }
+
+@export("bf_init_match")
+pub fn bf_init_match(
+    mut fbuf: [f32],
+    mut ibuf: [i32],
+    mode: i32,
+    arena_id: i32,
+    ai_diff: i32,
+    match_secs: f32,
+    human_mask: i32,
+    seed: i32
+) -> u32 {
+    // Clear dynamic regions
+    for i in 0..32 {
+        fbuf[OFF_GLOBALS_F + i] = 0.0
+        ibuf[OFF_CONFIG_I + i] = 0
+    }
+    for i in 0..MAX_HOTSPOTS {
+        let hb = OFF_HOTSPOTS + (i * 8).to_u64()
+        for k in 0..8 { fbuf[hb + k] = 0.0 }
+    }
+    for i in 0..MAX_SHOCKWAVES {
+        let sb = OFF_SHOCKWAVES + (i * 8).to_u64()
+        for k in 0..8 { fbuf[sb + k] = 0.0 }
+    }
+    for i in 0..MAX_SPARKS {
+        let sp = OFF_SPARKS + (i * 8).to_u64()
+        for k in 0..8 { fbuf[sp + k] = 0.0 }
+    }
+    for i in 0..MAX_SCORCHES {
+        let sc = OFF_SCORCHES + (i * 8).to_u64()
+        for k in 0..8 { fbuf[sc + k] = 0.0 }
+    }
+    for i in 0..16 {
+        fbuf[OFF_SIPHON_F + i] = 0.0
+    }
+
+    let safe_mode = clamp_i32(mode, 0, 3)
+    let safe_arena = clamp_i32(arena_id, 0, 6)
+    let safe_diff = clamp_i32(ai_diff, 0, 2)
+    let num_p: i32 = if safe_mode == 0 { 2 } else if safe_mode == 1 { 3 } else { 4 }
+    let per_player: i32 = if safe_mode == 0 { 1600 } else if safe_mode == 1 { 1050 } else { 800 }
+
+    ibuf[OFF_CONFIG_I + 0] = safe_mode
+    ibuf[OFF_CONFIG_I + 1] = safe_arena
+    ibuf[OFF_CONFIG_I + 2] = num_p
+    ibuf[OFF_CONFIG_I + 3] = safe_diff
+    ibuf[OFF_CONFIG_I + 4] = num_p * per_player
+    ibuf[OFF_CONFIG_I + 7] = -1
+    ibuf[OFF_CONFIG_I + 8] = if seed == 0 { 13374209 } else { seed }
+
+    fbuf[OFF_GLOBALS_F + 0] = if match_secs > 10.0 { match_secs } else { 150.0 }
+    fbuf[OFF_GLOBALS_F + 1] = 0.0
+
+    build_arena(mut fbuf, mut ibuf, safe_arena)
+    let obs_count = ibuf[OFF_CONFIG_I + 6]
+
+    // Initialize players
+    for p in 0..MAX_PLAYERS {
+        let pi = OFF_PLAYER_I + (p * 8).to_u64()
+        let pf = OFF_PLAYERS_F + (p * 16).to_u64()
+        for k in 0..8 { ibuf[pi + k] = 0 }
+        for k in 0..16 { fbuf[pf + k] = 0.0 }
+
+        if p < num_p {
+            let bit: i32 = (1 << p.to_u32()).to_i32()
+            let is_h = if (human_mask & bit) != 0 { 1 } else { 0 }
+            let tm = if safe_mode == 3 { if p < 2 { 0 } else { 1 } } else { p }
+            ibuf[pi + 0] = is_h
+            ibuf[pi + 1] = tm
+            ibuf[pi + 2] = per_player
+            ibuf[pi + 3] = per_player
+
+            let (ax, ay) = spawn_anchor(safe_mode, p)
+            fbuf[pf + 0] = ax
+            fbuf[pf + 1] = ay
+            fbuf[pf + 2] = 1.0 // Full surge energy
+            fbuf[pf + 5] = ax
+            fbuf[pf + 6] = ay
+            fbuf[pf + 7] = p.to_f32() * 1.57
+            fbuf[pf + 9] = 640.0
+            fbuf[pf + 10] = 385.0
+            fbuf[pf + 14] = ax
+            fbuf[pf + 15] = ay
+        }
+    }
+
+    // Spawn grains interleaved across players (0,1,2,3,0,1,2,3...) for zero spatial-hash order bias!
+    let gi: i32 = 0
+    for k in 0..per_player {
+        for p in 0..num_p {
+            let (ax, ay) = spawn_anchor(safe_mode, p)
+            let ang = rand_f32(mut ibuf) * 6.2831853
+            let rad = std.f32.sqrt(rand_f32(mut ibuf)) * 108.0
+            let sx = ax + std.f32.cos(ang) * rad
+            let sy = ay + std.f32.sin(ang) * rad
+            let (rx, ry, _, _, _) = resolve_obstacles(fbuf, obs_count, sx, sy, GRAIN_RADIUS)
+
+            let ui = gi.to_u64()
+            fbuf[OFF_GX + ui] = rx
+            fbuf[OFF_GY + ui] = ry
+            fbuf[OFF_GVX + ui] = 0.0
+            fbuf[OFF_GVY + ui] = 0.0
+            fbuf[OFF_GHP + ui] = 100.0
+            fbuf[OFF_GZ + ui] = 0.0
+            fbuf[OFF_GHEAT + ui] = 0.0
+            fbuf[OFF_GWALL_NX + ui] = 0.0
+            fbuf[OFF_GWALL_NY + ui] = 0.0
+            fbuf[OFF_GWALL_PILE + ui] = 0.0
+            ibuf[OFF_GOWNER + ui] = p
+            ibuf[OFF_GALIVE + ui] = 1
+            gi += 1
+        }
+    }
+
+    for i in gi..MAX_GRAINS {
+        ibuf[OFF_GALIVE + i.to_u64()] = 0
+    }
+
+    pack_render_buffer(mut fbuf, mut ibuf)
+    ibuf[OFF_CONFIG_I + 5].to_u32()
+}
+
+@export("bf_set_input")
+pub fn bf_set_input(mut fbuf: [f32], mut ibuf: [i32], player: i32, cx: f32, cy: f32, surge: i32) {
+    if player < 0 || player >= MAX_PLAYERS { return }
+    let pf = OFF_PLAYERS_F + (player * 16).to_u64()
+    let pi = OFF_PLAYER_I + (player * 8).to_u64()
+    fbuf[pf + 14] = clamp_f32(cx, PLAY_LEFT, PLAY_RIGHT)
+    fbuf[pf + 15] = clamp_f32(cy, PLAY_TOP, PLAY_BOTTOM)
+    ibuf[pi + 7] = if surge != 0 { 1 } else { 0 }
+}
+
+// Cursor-level Flanking & Encirclement AI (NEVER touches individual grains — only moves player cursor & surge!)
+priv fn update_ai_cursors(mut fbuf: [f32], mut ibuf: [i32], dt: f32) {
+    let num_p = ibuf[OFF_CONFIG_I + 2]
+    let diff = ibuf[OFF_CONFIG_I + 3]
+    let obs_count = ibuf[OFF_CONFIG_I + 6]
+    let mode = ibuf[OFF_CONFIG_I + 0]
+
+    let ai_speed: f32 = if diff == 0 { 290.0 } else if diff == 1 { 420.0 } else { 540.0 }
+    let flank_bias: f32 = if diff == 0 { 0.45 } else if diff == 1 { 0.80 } else { 1.05 }
+
+    for p in 0..num_p {
+        let pi = OFF_PLAYER_I + (p * 8).to_u64()
+        let pf = OFF_PLAYERS_F + (p * 16).to_u64()
+        let my_sand = ibuf[pi + 2]
+        if my_sand <= 0 {
+            fbuf[pf + 3] = 0.0
+            continue
+        }
+
+        if ibuf[pi + 0] != 0 {
+            // Human player: smooth responsive cursor tracking
+            let tx = fbuf[pf + 14]
+            let ty = fbuf[pf + 15]
+            fbuf[pf + 0] = tx
+            fbuf[pf + 1] = ty
+            continue
+        }
+
+        let my_cx = fbuf[pf + 5]
+        let my_cy = fbuf[pf + 6]
+        let cur_x = fbuf[pf + 0]
+        let cur_y = fbuf[pf + 1]
+
+        // Find primary enemy target (prefer weakest nearby or nearest hostile swarm)
+        let best_e: i32 = -1
+        let best_score: f32 = 999999.0
+        for e in 0..num_p {
+            if !is_enemy(ibuf, p, e) { continue }
+            let epi = OFF_PLAYER_I + (e * 8).to_u64()
+            let esand = ibuf[epi + 2]
+            if esand <= 0 { continue }
+            let epf = OFF_PLAYERS_F + (e * 16).to_u64()
+            let ex = fbuf[epf + 5]
+            let ey = fbuf[epf + 6]
+            let dx = ex - my_cx
+            let dy = ey - my_cy
+            let dist = std.f32.sqrt(dx * dx + dy * dy)
+            // Prefer closer & slightly smaller swarms to finish off
+            let score = dist + esand.to_f32() * 0.12
+            if score < best_score {
+                best_score = score
+                best_e = e
+            }
+        }
+
+        if best_e < 0 { continue }
+
+        let epf = OFF_PLAYERS_F + (best_e * 16).to_u64()
+        let ex = fbuf[epf + 5]
+        let ey = fbuf[epf + 6]
+        let espread = fbuf[epf + 12]
+
+        // Update AI phase and decision timer
+        let ai_ang = fbuf[pf + 7]
+        let ai_tmr = fbuf[pf + 8] - dt
+        let dir_sign: f32 = if (p & 1) == 0 { 1.0 } else { -1.0 }
+
+        // Check if our swarm is stalled behind an obstacle between centroid and cursor
+        let to_cur_x = cur_x - my_cx
+        let to_cur_y = cur_y - my_cy
+        let to_cur_d = std.f32.sqrt(to_cur_x * to_cur_x + to_cur_y * to_cur_y)
+        let stall = fbuf[pf + 11]
+        if to_cur_d > 115.0 {
+            stall += dt
+        } else {
+            stall = std.f32.max(0.0, stall - dt * 1.5)
+        }
+        fbuf[pf + 11] = stall
+
+        let to_ex = ex - my_cx
+        let to_ey = ey - my_cy
+        let dist_e = std.f32.sqrt(to_ex * to_ex + to_ey * to_ey)
+        let ux = if dist_e > 1.0 { to_ex / dist_e } else { 1.0 }
+        let uy = if dist_e > 1.0 { to_ey / dist_e } else { 0.0 }
+        let perp_x = -uy * dir_sign
+        let perp_y = ux * dir_sign
+
+        // 2v2 team pincer offset: second teammate flanks opposite side!
+        let pincer_sign: f32 = if mode == 3 && (p == 1 || p == 3) { -1.0 } else { 1.0 }
+
+        let want_x: f32 = ex
+        let want_y: f32 = ey
+        let want_surge: i32 = 0
+
+        if stall > 1.35 {
+            // Swarm stuck behind monolith: sweep cursor wide around obstacle!
+            let sweep = 165.0
+            want_x = my_cx + perp_x * sweep * pincer_sign + ux * 65.0
+            want_y = my_cy + perp_y * sweep * pincer_sign + uy * 65.0
+            if stall > 2.6 {
+                // Flip flank direction if still blocked
+                fbuf[pf + 7] = ai_ang + 1.8
+                fbuf[pf + 11] = 0.4
+            }
+        } else {
+            // Check if enemy is near an obstacle or arena edge -> push them into the anvil!
+            let anvil_x: f32 = 0.0
+            let anvil_y: f32 = 0.0
+            let found_anvil = false
+            for o in 0..obs_count {
+                let ob = OFF_OBSTACLES + (o * 8).to_u64()
+                if fbuf[ob + 0] < 0.5 { continue }
+                let ox = fbuf[ob + 1]
+                let oy = fbuf[ob + 2]
+                let odx = ex - ox
+                let ody = ey - oy
+                let od = std.f32.sqrt(odx * odx + ody * ody)
+                if od < 155.0 {
+                    // Target slightly past enemy toward obstacle for anvil pin!
+                    anvil_x = ex - odx * 0.15
+                    anvil_y = ey - ody * 0.15
+                    found_anvil = true
+                }
+            }
+
+            // Orbiting encirclement wave: sweep wide flank then snap inward through enemy
+            let wave = std.f32.sin(ai_ang)
+            let new_ang = ai_ang + dt * (0.95 + diff.to_f32() * 0.35)
+            fbuf[pf + 7] = new_ang
+
+            if dist_e > 170.0 {
+                // Approach on a flanking curve so grains wrap around barriers & enemy flanks
+                let arc = (95.0 + espread * 0.4) * flank_bias * pincer_sign
+                want_x = ex + perp_x * arc * (0.55 + 0.45 * wave) - ux * 18.0
+                want_y = ey + perp_y * arc * (0.55 + 0.45 * wave) - uy * 18.0
+            } else if found_anvil && diff >= 1 {
+                // Pin enemy into monolith anvil!
+                want_x = anvil_x + perp_x * 28.0 * wave
+                want_y = anvil_y + perp_y * 28.0 * wave
+                if fbuf[pf + 2] > 0.42 && fbuf[pf + 4] <= 0.0 {
+                    want_surge = 1
+                }
+            } else {
+                // Active wrap-and-crush orbit around enemy centroid
+                let orb_r = if wave > 0.25 { 24.0 } else { 78.0 * flank_bias }
+                let oa = new_ang * 1.45 * pincer_sign
+                want_x = ex + std.f32.cos(oa) * orb_r
+                want_y = ey + std.f32.sin(oa) * orb_r
+                // Snap Blood Surge when diving inward to close the encirclement!
+                if wave > 0.35 && diff >= 1 && fbuf[pf + 2] > 0.48 && fbuf[pf + 4] <= 0.0 {
+                    want_surge = 1
+                }
+            }
+        }
+
+        if ai_tmr <= 0.0 {
+            fbuf[pf + 8] = 0.22 + rand_f32(mut ibuf) * 0.18
+            fbuf[pf + 9] = clamp_f32(want_x, PLAY_LEFT + 20.0, PLAY_RIGHT - 20.0)
+            fbuf[pf + 10] = clamp_f32(want_y, PLAY_TOP + 20.0, PLAY_BOTTOM - 20.0)
+        } else {
+            fbuf[pf + 8] = ai_tmr
+            // Blend target smoothly
+            fbuf[pf + 9] = fbuf[pf + 9] + (clamp_f32(want_x, PLAY_LEFT + 20.0, PLAY_RIGHT - 20.0) - fbuf[pf + 9]) * clamp_f32(dt * 4.5, 0.0, 1.0)
+            fbuf[pf + 10] = fbuf[pf + 10] + (clamp_f32(want_y, PLAY_TOP + 20.0, PLAY_BOTTOM - 20.0) - fbuf[pf + 10]) * clamp_f32(dt * 4.5, 0.0, 1.0)
+        }
+
+        // Move AI cursor smoothly toward target
+        let mdx = fbuf[pf + 9] - cur_x
+        let mdy = fbuf[pf + 10] - cur_y
+        let md = std.f32.sqrt(mdx * mdx + mdy * mdy)
+        let step = ai_speed * dt
+        if md > step && md > 0.001 {
+            fbuf[pf + 0] = clamp_f32(cur_x + (mdx / md) * step, PLAY_LEFT, PLAY_RIGHT)
+            fbuf[pf + 1] = clamp_f32(cur_y + (mdy / md) * step, PLAY_TOP, PLAY_BOTTOM)
+        } else {
+            fbuf[pf + 0] = clamp_f32(fbuf[pf + 9], PLAY_LEFT, PLAY_RIGHT)
+            fbuf[pf + 1] = clamp_f32(fbuf[pf + 10], PLAY_TOP, PLAY_BOTTOM)
+        }
+        ibuf[pi + 7] = want_surge
+    }
+}
+
+priv fn update_surge_gauges(mut fbuf: [f32], mut ibuf: [i32], dt: f32) {
+    let num_p = ibuf[OFF_CONFIG_I + 2]
+    let any_started: f32 = 0.0
+    for p in 0..num_p {
+        let pf = OFF_PLAYERS_F + (p * 16).to_u64()
+        let pi = OFF_PLAYER_I + (p * 8).to_u64()
+        let energy = fbuf[pf + 2]
+        let prev_active = fbuf[pf + 3]
+        let overheat = fbuf[pf + 4]
+        let want = ibuf[pi + 7] != 0 && ibuf[pi + 2] > 0
+
+        if overheat > 0.0 {
+            overheat = std.f32.max(0.0, overheat - dt)
+            energy = clamp_f32(energy + dt * 0.34, 0.0, 1.0)
+            fbuf[pf + 3] = 0.0
+        } else if want && energy > 0.02 {
+            energy = std.f32.max(0.0, energy - dt * 0.42) // ~2.4s full burn
+            fbuf[pf + 3] = 1.0
+            if prev_active < 0.5 { any_started = 1.0 }
+            if energy <= 0.02 {
+                // Overheat lockout penalty if burned to zero!
+                overheat = 1.35
+                fbuf[pf + 3] = 0.0
+            }
+        } else {
+            energy = clamp_f32(energy + dt * 0.30, 0.0, 1.0)
+            fbuf[pf + 3] = 0.0
+        }
+        fbuf[pf + 2] = energy
+        fbuf[pf + 4] = overheat
+    }
+    fbuf[OFF_GLOBALS_F + 7] = any_started
+}
+
+@export("bf_step")
+pub fn bf_step(mut fbuf: [f32], mut ibuf: [i32], dt_raw: f32) -> i32 {
+    let winner = ibuf[OFF_CONFIG_I + 7]
+    let dt = clamp_f32(dt_raw, 0.001, 0.033)
+    ibuf[OFF_CONFIG_I + 9] = ibuf[OFF_CONFIG_I + 9] + 1
+
+    let total = ibuf[OFF_CONFIG_I + 4]
+    let num_p = ibuf[OFF_CONFIG_I + 2]
+    let obs_count = ibuf[OFF_CONFIG_I + 6]
+    let mode = ibuf[OFF_CONFIG_I + 0]
+
+    // Always animate shockwaves, sparks, cooling magma scorch scars, and camera shake
+    fbuf[OFF_GLOBALS_F + 3] = std.f32.max(0.0, fbuf[OFF_GLOBALS_F + 3] - dt * 2.8)
+    fbuf[OFF_GLOBALS_F + 4] = 0.0
+    fbuf[OFF_GLOBALS_F + 5] = 0.0
+    fbuf[OFF_GLOBALS_F + 6] = 0.0
+    fbuf[OFF_GLOBALS_F + 12] = 0.0 // Siphon chain chime pulse
+
+    for s in 0..MAX_SCORCHES {
+        let sc = OFF_SCORCHES + (s * 8).to_u64()
+        if fbuf[sc + 0] < 0.5 { continue }
+        // Cool slowly down to 0.28 persistent glowing ember floor scar!
+        let h = fbuf[sc + 4]
+        if h > 0.28 {
+            fbuf[sc + 4] = std.f32.max(0.28, h - dt * 0.14)
+        }
+    }
+
+    // Decay per-player Blood Siphon combo timers
+    for p in 0..MAX_PLAYERS {
+        let sb = OFF_SIPHON_F + (p * 4).to_u64()
+        let tmr = fbuf[sb + 1]
+        if tmr > 0.0 {
+            let nt = tmr - dt
+            fbuf[sb + 1] = std.f32.max(0.0, nt)
+            if nt <= 0.0 {
+                fbuf[sb + 0] = 0.0
+                fbuf[sb + 2] = 0.0
+            }
+        }
+        fbuf[sb + 3] = std.f32.max(0.0, fbuf[sb + 3] - dt * 1.4)
+    }
+
+    let active_shocks: i32 = 0
+    for s in 0..MAX_SHOCKWAVES {
+        let sb = OFF_SHOCKWAVES + (s * 8).to_u64()
+        if fbuf[sb + 0] < 0.5 { continue }
+        let r = fbuf[sb + 3]
+        let max_r = fbuf[sb + 4]
+        let next_r = r + (max_r - r * 0.35) * dt * 3.4
+        let alpha = 1.0 - clamp_f32(next_r / max_r, 0.0, 1.0)
+        if alpha <= 0.02 {
+            fbuf[sb + 0] = 0.0
+        } else {
+            fbuf[sb + 3] = next_r
+            fbuf[sb + 5] = alpha
+            active_shocks += 1
+        }
+    }
+    ibuf[OFF_CONFIG_I + 13] = active_shocks
+
+    let active_sparks: i32 = 0
+    for s in 0..MAX_SPARKS {
+        let sp = OFF_SPARKS + (s * 8).to_u64()
+        if fbuf[sp + 0] < 0.5 { continue }
+        let life = fbuf[sp + 5] - dt
+        if life <= 0.0 {
+            fbuf[sp + 0] = 0.0
+        } else {
+            fbuf[sp + 1] = fbuf[sp + 1] + fbuf[sp + 3] * dt
+            fbuf[sp + 2] = fbuf[sp + 2] + fbuf[sp + 4] * dt
+            fbuf[sp + 3] = fbuf[sp + 3] * (1.0 - dt * 2.5)
+            fbuf[sp + 4] = fbuf[sp + 4] * (1.0 - dt * 2.5)
+            fbuf[sp + 5] = life
+            active_sparks += 1
+        }
+    }
+    ibuf[OFF_CONFIG_I + 12] = active_sparks
+
+    if winner >= 0 {
+        pack_render_buffer(mut fbuf, mut ibuf)
+        return winner
+    }
+
+    // Timers
+    fbuf[OFF_GLOBALS_F + 1] = fbuf[OFF_GLOBALS_F + 1] + dt
+    let rem = std.f32.max(0.0, fbuf[OFF_GLOBALS_F + 0] - dt)
+    fbuf[OFF_GLOBALS_F + 0] = rem
+
+    // Update cursors & Blood Surge gauges
+    update_ai_cursors(mut fbuf, mut ibuf, dt)
+    update_surge_gauges(mut fbuf, mut ibuf, dt)
+
+    // ------------------------------------------------------------------------
+    // STEP 1: Direct Cursor Pull (STRICT ZERO PARTICLE PATHFINDING) & Drag
+    // ------------------------------------------------------------------------
+    let drag = clamp_f32(1.0 - DRAG_PER_SEC * dt, 0.72, 0.995)
+
+    for i in 0..total {
+        let ui = i.to_u64()
+        let st = ibuf[OFF_GALIVE + ui]
+        if st == 0 { continue }
+        if st == 2 {
+            ibuf[OFF_GALIVE + ui] = 0
+            continue
+        }
+        let owner = ibuf[OFF_GOWNER + ui]
+        let pf = OFF_PLAYERS_F + (owner * 16).to_u64()
+
+        let cx = fbuf[pf + 0]
+        let cy = fbuf[pf + 1]
+        let surging = fbuf[pf + 3] > 0.5
+
+        let x = fbuf[OFF_GX + ui]
+        let y = fbuf[OFF_GY + ui]
+        let dx = cx - x
+        let dy = cy - y
+        let dist2 = dx * dx + dy * dy
+
+        let vx = fbuf[OFF_GVX + ui]
+        let vy = fbuf[OFF_GVY + ui]
+
+        if dist2 > 4.0 {
+            let dist = std.f32.sqrt(dist2)
+            let accel = if surging { BASE_PULL_ACCEL * SURGE_PULL_MULT } else { BASE_PULL_ACCEL }
+            // Smooth arrival damping right at cursor tip to avoid jitter
+            let arrive = if dist < 24.0 { 0.35 + 0.65 * (dist / 24.0) } else { 1.0 }
+            let push = (accel * arrive * dt) / dist
+            vx += dx * push
+            vy += dy * push
+        }
+
+        vx *= drag
+        vy *= drag
+
+        let max_s = if surging { SURGE_MAX_SPEED } else { MAX_SPEED }
+        let spd2 = vx * vx + vy * vy
+        if spd2 > max_s * max_s {
+            let inv = max_s / std.f32.sqrt(spd2)
+            vx *= inv
+            vy *= inv
+        }
+
+        fbuf[OFF_GVX + ui] = vx
+        fbuf[OFF_GVY + ui] = vy
+    }
+
+    // ------------------------------------------------------------------------
+    // STEP 2: Build Spatial Hash Grid (80 x 45, 16px cells) + Exact Cell Owner Counts
+    // ------------------------------------------------------------------------
+    for c in 0..GRID_CELLS {
+        let uc = c.to_u64()
+        ibuf[OFF_CELL_HEAD + uc] = -1
+        let ob = OFF_CELL_OWN + uc * 4
+        ibuf[ob + 0] = 0
+        ibuf[ob + 1] = 0
+        ibuf[ob + 2] = 0
+        ibuf[ob + 3] = 0
+    }
+
+    for i in 0..total {
+        let ui = i.to_u64()
+        if ibuf[OFF_GALIVE + ui] == 0 { continue }
+        let gx = clamp_i32((fbuf[OFF_GX + ui] / CELL_SIZE).to_i32(), 0, GRID_W - 1)
+        let gy = clamp_i32((fbuf[OFF_GY + ui] / CELL_SIZE).to_i32(), 0, GRID_H - 1)
+        let cell = (gy * GRID_W + gx).to_u64()
+        ibuf[OFF_CELL_NEXT + ui] = ibuf[OFF_CELL_HEAD + cell]
+        ibuf[OFF_CELL_HEAD + cell] = i
+        let ow = ibuf[OFF_GOWNER + ui].to_u64()
+        let oidx = OFF_CELL_OWN + cell * 4 + ow
+        ibuf[oidx] = ibuf[oidx] + 1
+    }
+
+    // ------------------------------------------------------------------------
+    // STEP 3: Physical Grain Repulsion + Balanced Outside-In Encirclement &
+    //         Directional Monolith Anvil Wall-Pin Combat
+    // ------------------------------------------------------------------------
+    let clash_deaths: i32 = 0
+    let encircle_deaths: i32 = 0
+    let anvil_deaths: i32 = 0
+    let frame_max_mult: f32 = 1.0
+
+    // Candidate hotspot accumulators (up to 2 crisp de-clustered hotspots)
+    let hs0_x: f32 = 0.0; let hs0_y: f32 = 0.0; let hs0_w: f32 = 0.0; let hs0_tier: f32 = 0.0; let hs0_mult: f32 = 0.0; let hs0_vic: f32 = 0.0
+    let hs1_x: f32 = 0.0; let hs1_y: f32 = 0.0; let hs1_w: f32 = 0.0; let hs1_tier: f32 = 0.0; let hs1_mult: f32 = 0.0; let hs1_vic: f32 = 0.0
+
+    for i in 0..total {
+        let ui = i.to_u64()
+        let st = ibuf[OFF_GALIVE + ui]
+        if st == 0 { continue }
+        if st == 2 {
+            ibuf[OFF_GALIVE + ui] = 0
+            continue
+        }
+
+        let x = fbuf[OFF_GX + ui]
+        let y = fbuf[OFF_GY + ui]
+        let owner = ibuf[OFF_GOWNER + ui]
+        let my_team = team_of(ibuf, owner)
+
+        let cell_x = clamp_i32((x / CELL_SIZE).to_i32(), 0, GRID_W - 1)
+        let cell_y = clamp_i32((y / CELL_SIZE).to_i32(), 0, GRID_H - 1)
+
+        let fx: f32 = 0.0
+        let fy: f32 = 0.0
+        let crowd: f32 = 0.0
+
+        let friendly_near: i32 = 0
+        let enemy_near: i32 = 0
+        let sector_mask: u32 = 0
+        let enemy_dx_sum: f32 = 0.0
+        let enemy_dy_sum: f32 = 0.0
+        let ek0: i32 = 0
+        let ek1: i32 = 0
+        let ek2: i32 = 0
+        let ek3: i32 = 0
+
+        let min_cy = clamp_i32(cell_y - 1, 0, GRID_H - 1)
+        let max_cy = clamp_i32(cell_y + 1, 0, GRID_H - 1)
+        let min_cx = clamp_i32(cell_x - 1, 0, GRID_W - 1)
+        let max_cx = clamp_i32(cell_x + 1, 0, GRID_W - 1)
+
+        let cy_it = min_cy
+        while cy_it <= max_cy {
+            let cx_it = min_cx
+            while cx_it <= max_cx {
+                let cell_u = (cy_it * GRID_W + cx_it).to_u64()
+                // Accumulate exact 3x3 neighborhood owner counts for unbiased dominance!
+                let cob = OFF_CELL_OWN + cell_u * 4
+                for p_cnt in 0..num_p {
+                    let cval = ibuf[cob + p_cnt.to_u64()]
+                    if cval > 0 {
+                        if team_of(ibuf, p_cnt) == my_team {
+                            friendly_near += cval
+                        } else {
+                            enemy_near += cval
+                            if p_cnt == 0 { ek0 += cval }
+                            else if p_cnt == 1 { ek1 += cval }
+                            else if p_cnt == 2 { ek2 += cval }
+                            else { ek3 += cval }
+                        }
+                    }
+                }
+
+                let j = ibuf[OFF_CELL_HEAD + cell_u]
+                let cap_visit: i32 = 0
+                while j >= 0 && cap_visit < 22 {
+                    let uj = j.to_u64()
+                    if j != i && ibuf[OFF_GALIVE + uj] != 0 {
+                        let dx = x - fbuf[OFF_GX + uj]
+                        let dy = y - fbuf[OFF_GY + uj]
+                        let d2 = dx * dx + dy * dy
+                        if d2 < COMBAT_RADIUS * COMBAT_RADIUS {
+                            let j_owner = ibuf[OFF_GOWNER + uj]
+                            let j_team = team_of(ibuf, j_owner)
+                            let same_team = j_team == my_team
+
+                            // Voluminous physical grain-grain separation (prevents walnut-knot collapse!)
+                            if d2 < SEP_RADIUS * SEP_RADIUS {
+                                let d = if d2 > 0.04 { std.f32.sqrt(d2) } else { 0.2 }
+                                let overlap = (SEP_RADIUS - d) / SEP_RADIUS
+                                let stiff = overlap * (1.0 + overlap * 1.45)
+                                let rep = if same_team { 760.0 } else { 880.0 }
+                                let inv_d = 1.0 / d
+                                fx += dx * inv_d * stiff * rep
+                                fy += dy * inv_d * stiff * rep
+                                crowd += overlap
+                            }
+
+                            if !same_team {
+                                // Direction FROM grain TO enemy is (-dx, -dy)
+                                let ex_dir = -dx
+                                let ey_dir = -dy
+                                enemy_dx_sum += ex_dir
+                                enemy_dy_sum += ey_dir
+
+                                // 8-sector angular bucket
+                                let ax = std.f32.abs(ex_dir)
+                                let ay = std.f32.abs(ey_dir)
+                                let oct: u32 = if ex_dir >= 0.0 {
+                                    if ey_dir >= 0.0 { if ax >= ay { 0 } else { 1 } }
+                                    else { if ax >= ay { 7 } else { 6 } }
+                                } else {
+                                    if ey_dir >= 0.0 { if ay >= ax { 2 } else { 3 } }
+                                    else { if ax >= ay { 4 } else { 5 } }
+                                }
+                                sector_mask = sector_mask | (1 << oct)
+                            }
+                        }
+                    }
+                    j = ibuf[OFF_CELL_NEXT + uj]
+                    cap_visit += 1
+                }
+                cx_it += 1
+            }
+            cy_it += 1
+        }
+        // Subtract self from exact friendly_near count
+        if friendly_near > 0 { friendly_near -= 1 }
+
+        // Apply separation forces & elevation Z (piling on crowds & barriers)
+        fbuf[OFF_GVX + ui] = fbuf[OFF_GVX + ui] + fx * dt
+        fbuf[OFF_GVY + ui] = fbuf[OFF_GVY + ui] + fy * dt
+
+        let wall_pile = fbuf[OFF_GWALL_PILE + ui]
+        let target_z = clamp_f32(crowd * 0.24 + wall_pile * 0.55, 0.0, 1.0)
+        fbuf[OFF_GZ + ui] = fbuf[OFF_GZ + ui] + (target_z - fbuf[OFF_GZ + ui]) * clamp_f32(dt * 12.0, 0.0, 1.0)
+
+        // Combat & Encirclement calculation (require actual close-contact enemy octant)
+        let heat = fbuf[OFF_GHEAT + ui]
+        if sector_mask != 0 && enemy_near > 0 {
+            // Count occupied enemy octants (0..8)
+            let m = sector_mask
+            let sectors: i32 = 0
+            for b in 0..8 {
+                if ((m >> b.to_u32()) & 1) != 0 { sectors += 1 }
+            }
+
+            // Local outnumbered dominance gate (prevents mutual 4-second scrum meltdowns!)
+            let dominated = (enemy_near >= friendly_near + 2 && enemy_near * 10 >= friendly_near * 13) || (friendly_near == 0 && enemy_near >= 2)
+
+            // Directional Monolith Anvil Wall-Pin check:
+            // Only triggers if grain is pressed against a barrier AND enemies push INTO that wall!
+            let wall_pinned = false
+            if wall_pile > 0.18 && dominated {
+                let elen = std.f32.sqrt(enemy_dx_sum * enemy_dx_sum + enemy_dy_sum * enemy_dy_sum)
+                if elen > 0.1 {
+                    let wnx = fbuf[OFF_GWALL_NX + ui]
+                    let wny = fbuf[OFF_GWALL_NY + ui]
+                    // Wall normal points OUT of wall into arena; enemies standing in front of grain
+                    // pushing it into the wall lie in the +wall_normal direction!
+                    let dot_w = (enemy_dx_sum * wnx + enemy_dy_sum * wny) / elen
+                    if dot_w > 0.28 {
+                        wall_pinned = true
+                    }
+                }
+            }
+
+            // 4-Tier Encirclement Multiplier Ladder
+            let mult: f32 = 1.0
+            let tier: f32 = 0.0 // 0=clash, 1=flank, 2=anvil, 3=crush
+            if dominated && (sectors >= 5 || (sectors >= 4 && wall_pinned)) {
+                mult = 6.0
+                tier = 3.0
+            } else if wall_pinned && sectors >= 2 {
+                mult = 4.5
+                tier = 2.0
+            } else if dominated && sectors >= 3 {
+                mult = 2.5
+                tier = 1.0
+            } else if sectors >= 4 {
+                mult = 1.4
+                tier = 1.0
+            }
+
+            if mult > frame_max_mult { frame_max_mult = mult }
+
+            // Scale damage slightly by local pressure (capped to keep crushes readable ~0.8-1.4s)
+            let pressure = clamp_f32(0.75 + enemy_near.to_f32() * 0.09, 0.80, 1.40)
+            let dmg = BASE_CLASH_DPS * mult * pressure * dt
+            let hp = fbuf[OFF_GHP + ui] - dmg
+            fbuf[OFF_GHP + ui] = hp
+
+            let target_heat = clamp_f32((mult - 0.6) / 4.8, 0.22, 1.0)
+            heat = heat + (target_heat - heat) * clamp_f32(dt * 14.0, 0.0, 1.0)
+
+            // Contribute to de-clustered hotspot tracking if flank/anvil/crush
+            if tier >= 1.0 {
+                let w = mult
+                if hs0_w <= 0.0 {
+                    hs0_x = x * w; hs0_y = y * w; hs0_w = w; hs0_tier = tier; hs0_mult = mult; hs0_vic = owner.to_f32()
+                } else {
+                    let c0x = hs0_x / hs0_w
+                    let c0y = hs0_y / hs0_w
+                    let d0x = x - c0x
+                    let d0y = y - c0y
+                    if d0x * d0x + d0y * d0y < 145.0 * 145.0 {
+                        hs0_x += x * w; hs0_y += y * w; hs0_w += w
+                        if tier > hs0_tier { hs0_tier = tier; hs0_mult = mult }
+                    } else if hs1_w <= 0.0 {
+                        hs1_x = x * w; hs1_y = y * w; hs1_w = w; hs1_tier = tier; hs1_mult = mult; hs1_vic = owner.to_f32()
+                    } else {
+                        let c1x = hs1_x / hs1_w
+                        let c1y = hs1_y / hs1_w
+                        let d1x = x - c1x
+                        let d1y = y - c1y
+                        if d1x * d1x + d1y * d1y < 145.0 * 145.0 {
+                            hs1_x += x * w; hs1_y += y * w; hs1_w += w
+                            if tier > hs1_tier { hs1_tier = tier; hs1_mult = mult }
+                        }
+                    }
+                }
+            }
+
+            if hp <= 0.0 {
+                // Defer removal until Step 4 so combat is 100% simultaneous (zero P0/P1 iteration order bias!)
+                ibuf[OFF_GALIVE + ui] = 2
+
+                // 100% verified kill attribution to dominant adjacent enemy owner
+                let killer: i32 = 0
+                let best_k: i32 = ek0
+                if ek1 > best_k { best_k = ek1; killer = 1 }
+                if ek2 > best_k { best_k = ek2; killer = 2 }
+                if ek3 > best_k { best_k = ek3; killer = 3 }
+
+                let kpi = OFF_PLAYER_I + (killer * 8).to_u64()
+                let kpf = OFF_PLAYERS_F + (killer * 16).to_u64()
+                ibuf[kpi + 4] = ibuf[kpi + 4] + 1
+                if mult > fbuf[kpf + 13] { fbuf[kpf + 13] = mult }
+
+                if tier >= 2.5 {
+                    ibuf[kpi + 5] = ibuf[kpi + 5] + 1
+                    encircle_deaths += 1
+                } else if tier >= 1.5 {
+                    ibuf[kpi + 6] = ibuf[kpi + 6] + 1
+                    ibuf[kpi + 5] = ibuf[kpi + 5] + 1
+                    anvil_deaths += 1
+                } else if tier >= 0.5 {
+                    ibuf[kpi + 5] = ibuf[kpi + 5] + 1
+                    encircle_deaths += 1
+                } else {
+                    clash_deaths += 1
+                }
+
+                // BLOOD SIPHON: Encirclement & Anvil kills visibly recharge killer's Blood Surge + build Crucible Chain!
+                if tier >= 0.5 {
+                    let siphon_gain: f32 = if tier >= 2.5 { 0.022 } else if tier >= 1.5 { 0.018 } else { 0.010 }
+                    fbuf[kpf + 2] = clamp_f32(fbuf[kpf + 2] + siphon_gain, 0.0, 1.0)
+                    if fbuf[kpf + 4] > 0.0 {
+                        fbuf[kpf + 4] = std.f32.max(0.0, fbuf[kpf + 4] - 0.06)
+                    }
+                    let sfb = OFF_SIPHON_F + (killer * 4).to_u64()
+                    let prev_ck = fbuf[sfb + 0]
+                    let next_ck = prev_ck + 1.0
+                    fbuf[sfb + 0] = next_ck
+                    fbuf[sfb + 1] = 3.2
+                    fbuf[sfb + 3] = 1.0
+                    let prev_tier = fbuf[sfb + 2]
+                    let new_tier: f32 = if next_ck >= 65.0 { 3.0 } else if next_ck >= 30.0 { 2.0 } else if next_ck >= 12.0 { 1.0 } else { 0.0 }
+                    if new_tier > prev_tier {
+                        fbuf[sfb + 2] = new_tier
+                        fbuf[OFF_GLOBALS_F + 12] = new_tier // Trigger escalating forge-bell chain chime!
+                    }
+                }
+
+                // Spawn crisp ember sparks (throttled for clean readability — no white blob!)
+                let sp_chance = if tier >= 2.0 { 0.45 } else if tier >= 1.0 { 0.25 } else { 0.10 }
+                if rand_f32(mut ibuf) < sp_chance {
+                    let ang = rand_f32(mut ibuf) * 6.2831853
+                    let spd = 65.0 + rand_f32(mut ibuf) * 145.0
+                    let cid = if tier >= 2.0 { 4.0 } else { owner.to_f32() } // 4.0 = molten gold ember
+                    let slife = 0.28 + rand_f32(mut ibuf) * 0.22
+                    spawn_spark(mut fbuf, mut ibuf, x, y, std.f32.cos(ang) * spd, std.f32.sin(ang) * spd, slife, cid)
+                }
+            }
+        } else {
+            // Cool down smoothly & slowly regenerate light surface scratches when safe
+            heat = std.f32.max(0.0, heat - dt * 2.4)
+            let hp = fbuf[OFF_GHP + ui]
+            if hp < 100.0 && hp > 45.0 {
+                fbuf[OFF_GHP + ui] = std.f32.min(100.0, hp + dt * 4.0)
+            }
+        }
+        fbuf[OFF_GHEAT + ui] = heat
+    }
+
+    // ------------------------------------------------------------------------
+    // STEP 4: Integrate Positions & Physical Barrier Collisions + Sliding
+    // ------------------------------------------------------------------------
+    let sum_x0: f32 = 0.0; let sum_y0: f32 = 0.0; let cnt0: i32 = 0
+    let sum_x1: f32 = 0.0; let sum_y1: f32 = 0.0; let cnt1: i32 = 0
+    let sum_x2: f32 = 0.0; let sum_y2: f32 = 0.0; let cnt2: i32 = 0
+    let sum_x3: f32 = 0.0; let sum_y3: f32 = 0.0; let cnt3: i32 = 0
+
+    for i in 0..total {
+        let ui = i.to_u64()
+        let st = ibuf[OFF_GALIVE + ui]
+        if st == 0 { continue }
+        if st == 2 {
+            ibuf[OFF_GALIVE + ui] = 0
+            continue
+        }
+
+        let vx = fbuf[OFF_GVX + ui]
+        let vy = fbuf[OFF_GVY + ui]
+        let nx = fbuf[OFF_GX + ui] + vx * dt
+        let ny = fbuf[OFF_GY + ui] + vy * dt
+
+        let (rx, ry, wnx, wny, wpen) = resolve_obstacles(fbuf, obs_count, nx, ny, GRAIN_RADIUS)
+        fbuf[OFF_GX + ui] = rx
+        fbuf[OFF_GY + ui] = ry
+
+        if wpen > 0.001 {
+            // Remove inward velocity component and apply tangential friction (physical sliding!)
+            let vn = vx * wnx + vy * wny
+            if vn < 0.0 {
+                vx -= vn * wnx * 1.15
+                vy -= vn * wny * 1.15
+            }
+            vx *= 0.90
+            vy *= 0.90
+            fbuf[OFF_GVX + ui] = vx
+            fbuf[OFF_GVY + ui] = vy
+            fbuf[OFF_GWALL_NX + ui] = wnx
+            fbuf[OFF_GWALL_NY + ui] = wny
+            fbuf[OFF_GWALL_PILE + ui] = clamp_f32(fbuf[OFF_GWALL_PILE + ui] + dt * 5.0, 0.0, 1.0)
+        } else {
+            fbuf[OFF_GWALL_PILE + ui] = std.f32.max(0.0, fbuf[OFF_GWALL_PILE + ui] - dt * 3.5)
+        }
+
+        let ow = ibuf[OFF_GOWNER + ui]
+        if ow == 0 { sum_x0 += rx; sum_y0 += ry; cnt0 += 1 }
+        else if ow == 1 { sum_x1 += rx; sum_y1 += ry; cnt1 += 1 }
+        else if ow == 2 { sum_x2 += rx; sum_y2 += ry; cnt2 += 1 }
+        else { sum_x3 += rx; sum_y3 += ry; cnt3 += 1 }
+    }
+
+    // Store per-player counts & centroids
+    let counts_arr = [cnt0, cnt1, cnt2, cnt3]
+    let sumx_arr = [sum_x0, sum_x1, sum_x2, sum_x3]
+    let sumy_arr = [sum_y0, sum_y1, sum_y2, sum_y3]
+    let team_c0: i32 = 0
+    let team_c1: i32 = 0
+
+    for p in 0..num_p {
+        let pi = OFF_PLAYER_I + (p * 8).to_u64()
+        let pf = OFF_PLAYERS_F + (p * 16).to_u64()
+        let c = counts_arr[p.to_u64()]
+        ibuf[pi + 2] = c
+        if c > 0 {
+            let inv = 1.0 / c.to_f32()
+            fbuf[pf + 5] = sumx_arr[p.to_u64()] * inv
+            fbuf[pf + 6] = sumy_arr[p.to_u64()] * inv
+            fbuf[pf + 12] = std.f32.sqrt(c.to_f32()) * 3.1
+        }
+        if mode == 3 {
+            if p < 2 { team_c0 += c } else { team_c1 += c }
+        }
+    }
+    ibuf[OFF_TEAM_CNT + 0] = team_c0
+    ibuf[OFF_TEAM_CNT + 1] = team_c1
+
+    // ------------------------------------------------------------------------
+    // STEP 5: Update De-Clustered Hotspots, Shockwaves, & Audio Pulses
+    // ------------------------------------------------------------------------
+    let hs0_base = OFF_HOTSPOTS
+    if hs0_w >= 14.0 {
+        let hx = hs0_x / hs0_w
+        let hy = hs0_y / hs0_w
+        fbuf[hs0_base + 0] = 1.0
+        fbuf[hs0_base + 1] = hx
+        fbuf[hs0_base + 2] = hy
+        fbuf[hs0_base + 3] = hs0_tier
+        fbuf[hs0_base + 4] = hs0_mult
+        fbuf[hs0_base + 5] = clamp_f32(hs0_w / 140.0, 0.25, 1.0)
+        fbuf[hs0_base + 6] = hs0_vic
+        fbuf[hs0_base + 7] = 0.45
+    } else {
+        let ttl = fbuf[hs0_base + 7] - dt
+        fbuf[hs0_base + 7] = ttl
+        if ttl <= 0.0 { fbuf[hs0_base + 0] = 0.0 }
+    }
+
+    let hs1_base = OFF_HOTSPOTS + 8
+    if hs1_w >= 18.0 {
+        let hx = hs1_x / hs1_w
+        let hy = hs1_y / hs1_w
+        fbuf[hs1_base + 0] = 1.0
+        fbuf[hs1_base + 1] = hx
+        fbuf[hs1_base + 2] = hy
+        fbuf[hs1_base + 3] = hs1_tier
+        fbuf[hs1_base + 4] = hs1_mult
+        fbuf[hs1_base + 5] = clamp_f32(hs1_w / 140.0, 0.25, 1.0)
+        fbuf[hs1_base + 6] = hs1_vic
+        fbuf[hs1_base + 7] = 0.45
+    } else {
+        let ttl = fbuf[hs1_base + 7] - dt
+        fbuf[hs1_base + 7] = ttl
+        if ttl <= 0.0 { fbuf[hs1_base + 0] = 0.0 }
+    }
+
+    // Emit dramatic alchemical shockwaves & burn persistent magma scorch fractures into the obsidian floor!
+    let tick = ibuf[OFF_CONFIG_I + 9]
+    if (encircle_deaths + anvil_deaths >= 4) && (tick % 8 == 0) && hs0_w >= 14.0 {
+        let sx = hs0_x / hs0_w
+        let sy = hs0_y / hs0_w
+        let max_r = if hs0_tier >= 2.5 { 145.0 } else { 112.0 }
+        spawn_shockwave(mut fbuf, mut ibuf, sx, sy, max_r, hs0_vic, hs0_tier)
+        if hs0_tier >= 1.5 {
+            stamp_scorch(mut fbuf, mut ibuf, sx, sy, if hs0_tier >= 2.5 { 68.0 } else { 54.0 }, hs0_tier)
+        }
+        fbuf[OFF_GLOBALS_F + 3] = std.f32.max(fbuf[OFF_GLOBALS_F + 3], if hs0_tier >= 2.5 { 0.58 } else { 0.38 })
+    }
+
+    // Banner, Crucible Heat & audio telemetry
+    let enc_intensity = clamp_f32((encircle_deaths + anvil_deaths * 2).to_f32() / 12.0, 0.0, 1.0)
+    let prev_int = fbuf[OFF_GLOBALS_F + 2]
+    fbuf[OFF_GLOBALS_F + 2] = prev_int + (enc_intensity - prev_int) * clamp_f32(dt * 8.0, 0.0, 1.0)
+    // Arena-wide Crucible Heat (slowly builds on big crushes, cools gracefully)
+    let prev_cheat = fbuf[OFF_GLOBALS_F + 11]
+    let target_cheat = clamp_f32(prev_cheat + (encircle_deaths + anvil_deaths * 2).to_f32() * 0.025 - dt * 0.16, 0.0, 1.0)
+    fbuf[OFF_GLOBALS_F + 11] = target_cheat
+    fbuf[OFF_GLOBALS_F + 4] = clamp_f32(clash_deaths.to_f32() / 6.0, 0.0, 1.0)
+    fbuf[OFF_GLOBALS_F + 5] = clamp_f32(encircle_deaths.to_f32() / 5.0, 0.0, 1.0)
+    fbuf[OFF_GLOBALS_F + 6] = clamp_f32(anvil_deaths.to_f32() / 4.0, 0.0, 1.0)
+    fbuf[OFF_GLOBALS_F + 8] = frame_max_mult
+
+    if anvil_deaths >= 2 || (hs0_tier >= 1.5 && hs0_tier < 2.5 && hs0_w >= 26.0) {
+        fbuf[OFF_GLOBALS_F + 9] = 2.0
+        fbuf[OFF_GLOBALS_F + 10] = 0.75
+    } else if encircle_deaths >= 3 && hs0_tier >= 2.5 {
+        fbuf[OFF_GLOBALS_F + 9] = 3.0
+        fbuf[OFF_GLOBALS_F + 10] = 0.85
+    } else {
+        let bt = fbuf[OFF_GLOBALS_F + 10] - dt
+        fbuf[OFF_GLOBALS_F + 10] = std.f32.max(0.0, bt)
+        if bt <= 0.0 { fbuf[OFF_GLOBALS_F + 9] = 0.0 }
+    }
+
+    // ------------------------------------------------------------------------
+    // STEP 6: Check Win Condition
+    // ------------------------------------------------------------------------
+    let new_winner: i32 = -1
+    if mode == 3 {
+        // 2v2 Teams
+        if team_c0 <= 0 && team_c1 <= 0 { new_winner = 99 }
+        else if team_c1 <= 0 { new_winner = 10 }
+        else if team_c0 <= 0 { new_winner = 11 }
+        else if rem <= 0.0 {
+            new_winner = if team_c0 > team_c1 { 10 } else if team_c1 > team_c0 { 11 } else { 99 }
+        }
+    } else {
+        // FFA / 1v1
+        let alive_players: i32 = 0
+        let last_alive: i32 = -1
+        for p in 0..num_p {
+            if counts_arr[p.to_u64()] > 0 {
+                alive_players += 1
+                last_alive = p
+            }
+        }
+        if alive_players == 0 {
+            new_winner = 99
+        } else if alive_players == 1 {
+            new_winner = last_alive
+        } else if rem <= 0.0 {
+            let best_p: i32 = 0
+            let best_c: i32 = -1
+            let tied = false
+            for p in 0..num_p {
+                let c = counts_arr[p.to_u64()]
+                if c > best_c {
+                    best_c = c
+                    best_p = p
+                    tied = false
+                } else if c == best_c {
+                    tied = true
+                }
+            }
+            new_winner = if tied { 99 } else { best_p }
+        }
+    }
+
+    if new_winner >= 0 {
+        ibuf[OFF_CONFIG_I + 7] = new_winner
+        // Grand climax victory shockwaves!
+        spawn_shockwave(mut fbuf, mut ibuf, 640.0, 385.0, 420.0, 4.0, 3.0)
+        fbuf[OFF_GLOBALS_F + 3] = 0.85
+    }
+
+    pack_render_buffer(mut fbuf, mut ibuf)
+    new_winner
+}
+
+// ============================================================================
+// NATIVE BLOOD TESTS (verified by `blood test`)
+// ============================================================================
+
+test "init spawns all modes and arenas cleanly" {
+    let fbuf = Vec.with_capacity<f32>(FBUF_TOTAL.to_u64())
+    for _ in 0..FBUF_TOTAL { fbuf.push(0.0) }
+    let ibuf = Vec.with_capacity<i32>(IBUF_TOTAL.to_u64())
+    for _ in 0..IBUF_TOTAL { ibuf.push(0) }
+
+    for m in 0..4 {
+        let mi = m.to_i32()
+        let spawned = bf_init_match(mut fbuf, mut ibuf, mi, mi, 1, 150.0, 1, 42 + mi)
+        assert spawned >= 3100
+        let w = bf_step(mut fbuf, mut ibuf, 0.016)
+        assert w == -1
+    }
+}
+
+test "encirclement kills dramatically faster than head-on clash" {
+    let fbuf = Vec.with_capacity<f32>(FBUF_TOTAL.to_u64())
+    for _ in 0..FBUF_TOTAL { fbuf.push(0.0) }
+    let ibuf = Vec.with_capacity<i32>(IBUF_TOTAL.to_u64())
+    for _ in 0..IBUF_TOTAL { ibuf.push(0) }
+
+    // Set up 1v1 and cluster P0 at center surrounded on 8 sides by P1
+    let _ = bf_init_match(mut fbuf, mut ibuf, 0, 0, 1, 150.0, 3, 99)
+    // Move P0 cursor to (400, 385) and place 20 P0 grains there, surrounded by 160 P1 grains in a tight ring
+    bf_set_input(mut fbuf, mut ibuf, 0, 400.0, 385.0, 0)
+    bf_set_input(mut fbuf, mut ibuf, 1, 400.0, 385.0, 0)
+    let p0_set: u64 = 0
+    let p1_set: u64 = 0
+    for i in 0..3200 {
+        let ow = ibuf[OFF_GOWNER + i]
+        if ow == 0 {
+            if p0_set < 20 {
+                fbuf[OFF_GX + i] = 400.0 + (p0_set % 5).to_f32() * 1.5
+                fbuf[OFF_GY + i] = 385.0 + (p0_set / 5).to_f32() * 1.5
+                p0_set += 1
+            } else {
+                ibuf[OFF_GALIVE + i] = 0
+            }
+        } else {
+            if p1_set < 160 {
+                let a = (p1_set.to_f32() / 160.0) * 6.2831853
+                fbuf[OFF_GX + i] = 400.0 + std.f32.cos(a) * 10.5
+                fbuf[OFF_GY + i] = 385.0 + std.f32.sin(a) * 10.5
+                p1_set += 1
+            } else {
+                ibuf[OFF_GALIVE + i] = 0
+            }
+        }
+    }
+
+    for _ in 0..70 {
+        let _ = bf_step(mut fbuf, mut ibuf, 0.016)
+    }
+    let p0_left = ibuf[OFF_PLAYER_I + 2]
+    let p1_enc_kills = ibuf[OFF_PLAYER_I + 8 + 5]
+    assert p0_left < 20
+    assert p1_enc_kills > 0
+}

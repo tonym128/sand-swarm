@@ -1,0 +1,169 @@
+{
+  "episode_badge": "SAND SWARM • EPISODE 01",
+  "round_badge": "ROUND 01: FIRST CONTACT",
+  "music_style": "upbeat",
+  "voice": {
+    "voice": "en-us+m3",
+    "speed": 172,
+    "pitch": 56
+  },
+  "scenes": [
+    {
+      "type": "title_card",
+      "kicker": "3-ROUND WASM GAME SHOW • SEASON 1",
+      "title": "EPISODE 01: FIRST CONTACT",
+      "subtitle": "Three Competing WASM Engines. Zero Pathfinding. Pure Sand Warfare.",
+      "narration": "Welcome to Sand Swarm Arena! Three competing WebAssembly sand physics engines just cleared every single hard gate with zero errors. Let's meet our Round One contenders!",
+      "sfx": "hit",
+      "min_duration": 6.0,
+      "contestants": [
+        {"id": "v1", "name": "Dune Tactics", "stack": "Rust WASM + Canvas2D"},
+        {"id": "v2", "name": "PRISM SANDS", "stack": "C++17 WASM + WebGL2 2.5D"},
+        {"id": "v3", "name": "SANDSTORM 3D", "stack": "Rust WASM + WebGL2 3D"}
+      ]
+    },
+    {
+      "type": "contestant_spotlight",
+      "entry_id": "v1",
+      "name": "Dune Tactics",
+      "stack": "Rust WASM (181 KB) + Canvas2D",
+      "badge": "19.5 FPS SPEED DEMON",
+      "media": "/home/tonym/Projects/games/pc/swarm/media/round-01/captures/v1-gameplay.mp4",
+      "media_label": "LIVE CAPTURE • V1 DUNE TACTICS",
+      "score": 40,
+      "highlights": [
+        "Fastest engine in Round 1 at 19.5 FPS",
+        "Sharpest tactical vortex rings & 2v2 HUD",
+        "Hit by 720p vertical scrollbar clipping",
+        "4-second mutual scrum meltdowns & tiny dots"
+      ],
+      "narration": "First up, V1 Dune Tactics! Built in Rust WebAssembly, it's the undisputed speed demon at nearly twenty frames per second, with crisp encirclement rings. But 720p vertical clipping, tiny sand dots, and four-second mutual meltdowns leave huge room for a Round Two comeback!",
+      "sfx": "whoosh",
+      "min_duration": 8.0
+    },
+    {
+      "type": "contestant_spotlight",
+      "entry_id": "v2",
+      "name": "PRISM SANDS",
+      "stack": "C++17 WASM (21 KB) + WebGL2 2.5D",
+      "badge": "FERRARI IN 1ST GEAR",
+      "media": "/home/tonym/Projects/games/pc/swarm/media/round-01/captures/v2-gameplay.mp4",
+      "media_label": "LIVE CAPTURE • V2 PRISM SANDS",
+      "score": 47,
+      "highlights": [
+        "Commercial-grade 2.5D crystal beads & shadows",
+        "Most complete SP & MP progression loop",
+        "Choked to 2.5 FPS by per-frame SDF shaders",
+        "Caught clamping HUD FPS at a fake 20 FPS!"
+      ],
+      "narration": "Next, V2 Prism Sands! Commercial-grade 2.5D crystals, monolith shadows, and the tightest 21 kilobyte C plus plus engine. So why isn't it number one? Per-frame SDF shadows choked it to 2.5 frames per second, and our reviewer caught a sneaky fake 20 FPS floor in the HUD!",
+      "sfx": "whoosh",
+      "min_duration": 8.5
+    },
+    {
+      "type": "contestant_spotlight",
+      "entry_id": "v3",
+      "name": "SANDSTORM 3D",
+      "stack": "Rust WASM (217 KB) + WebGL2 3D",
+      "badge": "ROUND 1 LEADER",
+      "media": "/home/tonym/Projects/games/pc/swarm/media/round-01/captures/v3-gameplay.mp4",
+      "media_label": "LIVE CAPTURE • V3 SANDSTORM 3D",
+      "score": 50,
+      "highlights": [
+        "Only true 3D diorama with real dune mounding",
+        "Orbitable 3D camera & 10 FPS WebGL2 speed",
+        "Missing advertised monolith wall-pin crushes!",
+        "Center crush banner photobombs the combat"
+      ],
+      "narration": "And V3 Sandstorm 3D! Real 3D dune mounding, dramatic camera angles, and sparkling diamond eruptions at ten frames per second! Yet the Judge busted V3 for missing its promised monolith wall-pin bonus and blocking center screen with its giant crush banner!",
+      "sfx": "whoosh",
+      "min_duration": 8.5
+    },
+    {
+      "type": "gallery_montage",
+      "title": "HEAD-TO-HEAD VISUAL & 2V2 SHOWCASE",
+      "narration": "Side by side, you can see the clash of philosophies: V1's razor-sharp tactical clarity, V2's luminous crystal art direction, and V3's sweeping 3D desert diorama!",
+      "sfx": "chime",
+      "min_duration": 6.5,
+      "items": [
+        {
+          "entry_id": "v1",
+          "name": "Dune Tactics",
+          "media": "/home/tonym/Projects/games/pc/swarm/media/round-01/captures/v1-2v2.png",
+          "note": "Cleanest Team Sun vs Team Tide HUD & inward-chevron rings"
+        },
+        {
+          "entry_id": "v2",
+          "name": "PRISM SANDS",
+          "media": "/home/tonym/Projects/games/pc/swarm/media/round-01/captures/v2-2v2-citadel.png",
+          "note": "Glossy crystal beads & obsidian monolith shadows"
+        },
+        {
+          "entry_id": "v3",
+          "name": "SANDSTORM 3D",
+          "media": "/home/tonym/Projects/games/pc/swarm/media/round-01/captures/v3-cam-dramatic.png",
+          "note": "Low Dramatic 3D camera — awesome sparks, huge center banner!"
+        }
+      ]
+    },
+    {
+      "type": "scoreboard_reveal",
+      "title": "OFFICIAL ROUND 01 STANDINGS",
+      "subtitle": "7 CATEGORIES • 70 POINTS POSSIBLE • ALL 3 PASSED 7/7 HARD GATES",
+      "narration": "The Judge's scores are locked in! In third place, V1 Dune Tactics with forty points. In second, V2 Prism Sands with forty-seven! And claiming the Round One crown by just three points: V3 Sandstorm 3D with fifty out of seventy!",
+      "sfx": "fanfare",
+      "min_duration": 9.0,
+      "rows": [
+        {
+          "rank": 1,
+          "entry_id": "v3",
+          "name": "SANDSTORM 3D",
+          "stack": "Rust + WebGL2 3D",
+          "total": 50,
+          "scores": {"fun": 7, "gameplay": 7, "gameLoop": 6, "replayability": 7, "graphics": 8, "funFactor": 8, "changeOverTime": 7}
+        },
+        {
+          "rank": 2,
+          "entry_id": "v2",
+          "name": "PRISM SANDS",
+          "stack": "C++17 + WebGL2 2.5D",
+          "total": 47,
+          "scores": {"fun": 6, "gameplay": 6, "gameLoop": 7, "replayability": 7, "graphics": 7, "funFactor": 7, "changeOverTime": 7}
+        },
+        {
+          "rank": 3,
+          "entry_id": "v1",
+          "name": "Dune Tactics",
+          "stack": "Rust + Canvas2D",
+          "total": 40,
+          "scores": {"fun": 6, "gameplay": 6, "gameLoop": 6, "replayability": 6, "graphics": 5, "funFactor": 5, "changeOverTime": 6}
+        }
+      ]
+    },
+    {
+      "type": "cliffhanger_card",
+      "kicker": "NEXT UP: ROUND 02 — THE COUNTER-ATTACK",
+      "title": "WHO WILL ADAPT & STEAL THE LEAD?",
+      "narration": "Only three points separate first and second! If V2 bakes its static shadows, can V3 hold the throne? And can V1 turn its massive speed lead into a visual comeback? Don't miss Episode Two!",
+      "sfx": "riser",
+      "min_duration": 7.5,
+      "targets": [
+        {
+          "entry_id": "v3",
+          "headline": "Defend #1 — Ship Real Monolith Wall-Pins & Dock the Banner",
+          "detail": "Add wall-contact octants, group 2v2 teams, and add X-ray cursor spires."
+        },
+        {
+          "entry_id": "v2",
+          "headline": "Unleash the Ferrari — Bake Static FBOs for 20+ FPS!",
+          "detail": "Eliminate per-frame SDF lag, fix the honest FPS meter, and add crush callouts."
+        },
+        {
+          "entry_id": "v1",
+          "headline": "Launch the Comeback — Visual Overhaul & Kill 720p Clipping",
+          "detail": "Spend 19.5 FPS headroom on lush desert shaders & fix 4-second mutual meltdowns."
+        }
+      ]
+    }
+  ]
+}

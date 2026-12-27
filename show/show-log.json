@@ -1,0 +1,100 @@
+{
+  "showTitle": "Sand Swarm Arena — 3-Round WASM Game Show",
+  "season": 1,
+  "status": "Round 1 Complete — Episode 01 Now Streaming!",
+  "featuredEpisodeId": "episode-01",
+  "episodes": [
+    {
+      "id": "episode-01",
+      "number": 1,
+      "title": "Episode 01: First Contact",
+      "subtitle": "Three WASM engines enter the arena — 3D takes the early 3-point lead!",
+      "status": "ready",
+      "video": "../media/episode-01.mp4",
+      "poster": "../media/episode-01-poster.png",
+      "duration": "1:45",
+      "summary": "All three entries pass 7/7 Hard Gates! v3 SANDSTORM 3D leads at 50/70, v2 PRISM SANDS trails at 47/70 due to a 2.5 FPS SDF bottleneck (and fake 20 FPS HUD floor!), and v1 Dune Tactics clocks 19.5 FPS at 40/70."
+    },
+    {
+      "id": "episode-02",
+      "number": 2,
+      "title": "Episode 02: The Counter-Attack",
+      "subtitle": "Builders read the judge's verdicts, steal the best ideas, and level up.",
+      "status": "upcoming",
+      "video": "../media/episode-02.mp4",
+      "poster": "../media/episode-02-poster.png",
+      "duration": null,
+      "summary": "Awaiting Round 2 builds, reviews, and judging."
+    },
+    {
+      "id": "episode-03",
+      "number": 3,
+      "title": "Episode 03: Final Showdown",
+      "subtitle": "All-out polish, high-stakes rivalries, and the final scoring sprint.",
+      "status": "upcoming",
+      "video": "../media/episode-03.mp4",
+      "poster": "../media/episode-03-poster.png",
+      "duration": null,
+      "summary": "Awaiting Round 3 builds, reviews, and judging."
+    },
+    {
+      "id": "finale-winner",
+      "number": 4,
+      "title": "Grand Finale: Champion Crowned",
+      "subtitle": "Season recap, 3-way split-screen showcase, Category Awards, and Trophy Spotlight.",
+      "status": "upcoming",
+      "video": "../media/finale-winner.mp4",
+      "poster": "../media/finale-winner-poster.png",
+      "duration": null,
+      "summary": "Awaiting Season 1 Grand Finale production."
+    }
+  ],
+  "decisionsLog": [
+    {
+      "round": 0,
+      "phase": "Pre-Show",
+      "tag": "Format",
+      "title": "3-Round Sand Swarm WASM Competition Kicks Off",
+      "summary": "Three independent builders (v1, v2, v3) are tasked with building direct-cursor sand-swarm physics games in WebAssembly (Rust or C/C++) with zero pathfinding AI, encirclement combat bonuses, and full Single-Player + Multiplayer loops across 1v1, 3P FFA, 4P FFA, and Team 2v2.",
+      "outcome": "Head Judge sets strict 70-point rubric standards; QA Capture Harness and Broadcast Video Studio come online."
+    },
+    {
+      "round": 1,
+      "phase": "Round 1 • Build",
+      "tag": "Architecture",
+      "title": "Three Distinct Engines Emerge: 2D Speed, 2.5D Crystal Shaders, and Full 3D Dunes",
+      "summary": "v1 (Dune Tactics) bets on Rust WASM + Canvas2D with 3,000–3,800 grains and tactical vortex rings; v2 (PRISM SANDS) bets on a tiny 21 KB C++17 Emscripten WASM core + 5-pass WebGL2 2.5D crystal renderer; v3 (SANDSTORM 3D) goes bold with Rust WASM + an orbitable WebGL2 3D diorama with vertical dune mounding.",
+      "outcome": "All three entries compile cleanly and pass 7/7 Hard Gates with zero console, page, or network errors."
+    },
+    {
+      "round": 1,
+      "phase": "Round 1 • QA",
+      "tag": "QA Bug Catch",
+      "title": "Reviewer Catches v2's 2.5 FPS SDF Bottleneck & Fake 20 FPS HUD Clamp",
+      "summary": "Playtesting in headless Chromium reveals v2 re-evaluates full-screen SDF obstacle shadows every single frame (2.5–2.6 FPS) while clamping rawDt so the HUD falsely reports 21–24 FPS. Meanwhile, v1 overflows 1280×720 vertically and melts ~2,400 grains in 4s mutual scrums, and v3 omits its advertised monolith wall-pin encirclement while blocking center screen with its crush banner.",
+      "outcome": "Every single contender receives crystal-clear Round 2 engineering targets."
+    },
+    {
+      "round": 1,
+      "phase": "Round 1 • Verdict",
+      "tag": "Judge Verdict",
+      "title": "v3 SANDSTORM 3D Claims Round 1 Lead (50/70) by 3 Points Over v2 (47/70)",
+      "summary": "Judge crowns v3 #1 (50/70) for unmistakable 3D dune-mounding spectacle at 10 FPS; v2 takes #2 (47/70) as a 'Ferrari stuck in first gear' with the best art direction and SP/MP loop; v1 takes #3 (40/70) as the 19.5 FPS speed demon with the cleanest 2v2 HUD and massive comeback headroom.",
+      "outcome": "Episode 01 rendered and published. Rivalry heats up heading into Round 2!"
+    }
+  ],
+  "galleries": [
+    {
+      "round": 1,
+      "title": "Round 01 Captures — First Contact",
+      "shots": [
+        {"src": "../media/round-01/captures/v3-combat.png", "caption": "v3 SANDSTORM 3D (#1 • 50/70) — Sunlit 3D dunes & basalt pillars"},
+        {"src": "../media/round-01/captures/v3-cam-dramatic.png", "caption": "v3 SANDSTORM 3D — Low Dramatic camera & center crush banner"},
+        {"src": "../media/round-01/captures/v2-combat.png", "caption": "v2 PRISM SANDS (#2 • 47/70) — 2.5D crystal beads & monolith shadows"},
+        {"src": "../media/round-01/captures/v2-2v2-citadel.png", "caption": "v2 PRISM SANDS — 2v2 Citadel luminous trails & overload rings"},
+        {"src": "../media/round-01/captures/v1-combat.png", "caption": "v1 Dune Tactics (#3 • 40/70) — 19.5 FPS vortex encirclement combat"},
+        {"src": "../media/round-01/captures/v1-2v2.png", "caption": "v1 Dune Tactics — Gold-standard Team Sun vs Team Tide 2v2 HUD"}
+      ]
+    }
+  ]
+}

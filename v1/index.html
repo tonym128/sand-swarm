@@ -3,35 +3,604 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sand Swarm — v1 (Placeholder)</title>
+  <title>Dune Tactics — Sand Swarm v1 (Rust WASM)</title>
   <style>
+    :root {
+      --bg: #110f15;
+      --panel: rgba(22, 19, 28, 0.90);
+      --panel-border: rgba(248, 194, 62, 0.28);
+      --gold: #f8c23e;
+      --crimson: #f24e5e;
+      --cyan: #38d6f2;
+      --emerald: #52e484;
+      --text: #f3efe6;
+      --muted: #a9a096;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
-      margin: 0;
+      background: radial-gradient(circle at 50% 25%, #201a24 0%, #110f15 72%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
       min-height: 100vh;
-      display: grid;
-      place-items: center;
-      background: #0d1117;
-      color: #e6edf3;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow-x: hidden;
+      user-select: none;
     }
-    .box {
-      text-align: center;
-      padding: 2rem 2.5rem;
-      border: 1px solid #30363d;
+
+    .shell {
+      width: min(1000px, 98vw);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 10px 8px;
+    }
+
+    /* Top Live HUD */
+    #hud {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
       border-radius: 12px;
-      background: #161b22;
-      max-width: 420px;
+      padding: 10px 14px;
+      backdrop-filter: blur(8px);
     }
-    a { color: #f0b429; text-decoration: none; }
-    a:hover { text-decoration: underline; }
-    p { color: #8b949e; }
+    #hud.hidden { display: none; }
+
+    .hud-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .hud-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .hub-link {
+      color: var(--gold);
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 12px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      border: 1px solid rgba(248, 194, 62, 0.35);
+      background: rgba(248, 194, 62, 0.08);
+      transition: background 0.15s;
+    }
+    .hub-link:hover { background: rgba(248, 194, 62, 0.2); }
+
+    #hud-timer {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: var(--text);
+      background: rgba(0, 0, 0, 0.35);
+      padding: 3px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    #hud-timer.urgent {
+      color: #ff6b6b;
+      border-color: rgba(255, 107, 107, 0.6);
+      animation: pulse 0.8s infinite alternate;
+    }
+    @keyframes pulse { from { opacity: 0.7; } to { opacity: 1; } }
+
+    .hud-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .hud-btn {
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--text);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 7px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .hud-btn:hover {
+      background: rgba(248, 194, 62, 0.2);
+      border-color: var(--gold);
+    }
+
+    #hud-bars {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 8px;
+    }
+
+    .hud-card {
+      background: rgba(0, 0, 0, 0.32);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 8px;
+      padding: 6px 10px;
+      transition: opacity 0.25s;
+    }
+    .hud-card.eliminated { opacity: 0.42; }
+
+    .hud-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 5px;
+    }
+    .hud-count {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--text);
+    }
+    .hud-count small {
+      color: #ffe28a;
+      margin-left: 4px;
+      font-weight: 600;
+    }
+
+    .hud-track {
+      height: 6px;
+      background: rgba(255, 255, 255, 0.09);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .hud-fill {
+      height: 100%;
+      border-radius: 99px;
+      transition: width 0.1s linear;
+    }
+
+    /* Arena Stage */
+    .stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 960 / 600;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid rgba(248, 194, 62, 0.34);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65);
+      background: #17151c;
+    }
+
+    #arena {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+    }
+
+    #loading-badge {
+      position: absolute;
+      bottom: 14px;
+      left: 14px;
+      background: rgba(16, 13, 20, 0.9);
+      border: 1px solid var(--gold);
+      color: var(--gold);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      z-index: 20;
+    }
+
+    /* Overlays */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(12, 10, 16, 0.56);
+      backdrop-filter: blur(4px);
+      z-index: 10;
+      padding: 16px;
+    }
+    .overlay.hidden { display: none; }
+
+    .card {
+      width: min(640px, 95%);
+      max-height: 94%;
+      overflow-y: auto;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      padding: 20px 24px;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.72);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .title {
+      font-size: 28px;
+      font-weight: 900;
+      letter-spacing: 2px;
+      background: linear-gradient(135deg, #ffe79a 0%, #f8c23e 55%, #e88635 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      line-height: 1.1;
+    }
+
+    .tagline {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 14px;
+      background: rgba(0, 0, 0, 0.32);
+      padding: 4px;
+      border-radius: 10px;
+    }
+    .tab-btn {
+      padding: 8px 12px;
+      border: none;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .tab-btn.active {
+      background: linear-gradient(135deg, rgba(248, 194, 62, 0.25), rgba(232, 134, 53, 0.2));
+      color: #ffe9a8;
+      box-shadow: inset 0 0 0 1px rgba(248, 194, 62, 0.45);
+    }
+
+    .section { margin-bottom: 12px; }
+    .section-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .pill-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+      gap: 6px;
+    }
+    .pill-btn {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .pill-btn:hover { border-color: rgba(248, 194, 62, 0.5); }
+    .pill-btn.active {
+      background: rgba(248, 194, 62, 0.2);
+      border-color: var(--gold);
+      color: #fff2c2;
+    }
+
+    .map-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+    }
+    @media (max-width: 600px) { .map-grid { grid-template-columns: repeat(2, 1fr); } }
+    .map-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      padding: 7px 8px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.15s;
+    }
+    .map-btn:hover { border-color: rgba(248, 194, 62, 0.45); }
+    .map-btn.active {
+      background: rgba(248, 194, 62, 0.2);
+      border-color: var(--gold);
+    }
+    .map-num {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px;
+      color: var(--gold);
+      font-weight: 700;
+    }
+    .map-title {
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+    #map-desc {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 5px;
+    }
+
+    /* Multiplayer slots */
+    .mp-slots {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+    .mp-slot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      padding: 7px 10px;
+    }
+    .mp-slot-left { display: flex; align-items: center; gap: 8px; }
+    .swatch {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 99px;
+      margin-right: 5px;
+      flex-shrink: 0;
+    }
+    .mp-slot-name { font-size: 11.5px; font-weight: 700; }
+    .mp-slot-ctrl { font-size: 10.5px; color: var(--muted); }
+    .toggle-btn {
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      cursor: pointer;
+    }
+    .toggle-btn.human {
+      background: rgba(82, 228, 132, 0.18);
+      border-color: rgba(82, 228, 132, 0.55);
+      color: #9ff5be;
+    }
+    .toggle-btn.ai {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.2);
+      color: var(--muted);
+    }
+
+    .tips {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin: 12px 0 14px;
+      font-size: 11.5px;
+      color: #d6cfc4;
+    }
+    .tip {
+      background: rgba(248, 194, 62, 0.07);
+      border: 1px solid rgba(248, 194, 62, 0.2);
+      border-radius: 8px;
+      padding: 8px 10px;
+      line-height: 1.35;
+    }
+    .tip strong { color: var(--gold); }
+
+    .primary-btn {
+      width: 100%;
+      padding: 12px 16px;
+      border-radius: 10px;
+      border: none;
+      background: linear-gradient(135deg, #f8c23e 0%, #e5832e 100%);
+      color: #1a120b;
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 0.8px;
+      cursor: pointer;
+      transition: transform 0.12s, filter 0.12s;
+    }
+    .primary-btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
+
+    .secondary-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .sec-btn {
+      padding: 10px 12px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .sec-btn:hover { border-color: var(--gold); background: rgba(248, 194, 62, 0.14); }
+    .sec-btn.accent {
+      background: linear-gradient(135deg, #f8c23e 0%, #e5832e 100%);
+      color: #1a120b;
+      border: none;
+    }
+
+    /* Stats Table */
+    .stats-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 12px;
+      font-size: 12.5px;
+    }
+    .stats-table th, .stats-table td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .stats-table th {
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--muted);
+    }
+    .enc-col { color: #ffe28a; font-weight: 700; }
+
+    .pause-card {
+      width: min(360px, 90%);
+      text-align: center;
+    }
+    .pause-card .sec-btn { width: 100%; margin-top: 8px; }
+
+    .footer-note {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      color: var(--muted);
+      padding: 0 4px;
+    }
+    .footer-note a { color: var(--gold); text-decoration: none; }
+    .footer-note a:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
-  <div class="box">
-    <h1>Version 1 (v1)</h1>
-    <p>Owned by Builder 1. Awaiting Round 1 WASM build.</p>
-    <p><a href="../index.html">&larr; Back to Competition Hub</a></p>
+  <div class="shell">
+    <!-- Live Match HUD -->
+    <div id="hud" class="hidden">
+      <div class="hud-top-row">
+        <div class="hud-brand">
+          <a class="hub-link" href="../index.html">← Hub</a>
+          <span id="hud-map-label">Pillars of Arrakis · 1v1 Duel</span>
+        </div>
+        <div id="hud-timer">2:00</div>
+        <div class="hud-actions">
+          <button class="hud-btn" id="btn-mute">SFX: ON</button>
+          <button class="hud-btn" id="btn-pause">Pause</button>
+          <button class="hud-btn" id="btn-restart">Restart</button>
+          <button class="hud-btn" id="btn-menu">Menu</button>
+        </div>
+      </div>
+      <div id="hud-bars"></div>
+    </div>
+
+    <!-- Arena Stage -->
+    <div class="stage">
+      <canvas id="arena" width="960" height="600"></canvas>
+      <div id="loading-badge">Loading Rust WASM core…</div>
+
+      <!-- Setup / Title Overlay -->
+      <div id="menu-overlay" class="overlay">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="title">DUNE TACTICS</div>
+              <div class="tagline">High-density Rust WASM granular warfare · Pure physics, zero grain pathfinding</div>
+            </div>
+            <a class="hub-link" href="../index.html">← Hub</a>
+          </div>
+
+          <div class="tabs">
+            <button id="tab-sp" class="tab-btn active">Single-Player vs AI</button>
+            <button id="tab-mp" class="tab-btn">Local Multiplayer (2–4P)</button>
+          </div>
+
+          <div class="section">
+            <div class="section-label">Battle Mode</div>
+            <div id="mode-grid" class="pill-grid"></div>
+          </div>
+
+          <div class="section">
+            <div class="section-label">Arena Map</div>
+            <div id="map-grid" class="map-grid"></div>
+            <div id="map-desc"></div>
+          </div>
+
+          <div id="sp-diff-section" class="section">
+            <div class="section-label">AI Difficulty</div>
+            <div id="diff-grid" class="pill-grid"></div>
+          </div>
+
+          <div id="mp-slots-section" class="section" style="display:none;">
+            <div class="section-label">Players &amp; Controls (Click to toggle Human / AI · Shift = Cursor Dash)</div>
+            <div id="mp-slots" class="mp-slots"></div>
+          </div>
+
+          <div class="tips">
+            <div class="tip"><strong>Direct Pull Physics:</strong> Sand streams straight toward your cursor — slam, pile, and slide around sandstone monoliths.</div>
+            <div class="tip"><strong>Encirclement Crush (×5):</strong> Wrap around enemy clusters or pin them to stone to trigger incandescent vortex compression!</div>
+          </div>
+
+          <button id="btn-start" class="primary-btn">ENTER ARENA — 1V1 DUEL</button>
+        </div>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div id="pause-overlay" class="overlay hidden">
+        <div class="card pause-card">
+          <div class="title" style="font-size:24px;margin-bottom:6px;">PAUSED</div>
+          <div class="tagline" style="margin-bottom:14px;">Press Space or Esc to resume</div>
+          <button id="btn-resume" class="primary-btn">RESUME MATCH</button>
+          <button id="btn-pause-restart" class="sec-btn">Restart Arena (R)</button>
+          <button id="btn-pause-menu" class="sec-btn">Return to Setup</button>
+        </div>
+      </div>
+
+      <!-- End-of-Match Overlay -->
+      <div id="end-overlay" class="overlay hidden">
+        <div class="card">
+          <div id="end-title" class="title" style="font-size:30px;">VICTORY</div>
+          <div id="end-subtitle" class="tagline">Match complete</div>
+          <table class="stats-table">
+            <thead>
+              <tr>
+                <th>Faction</th>
+                <th>Sand Left</th>
+                <th>Direct Kills</th>
+                <th>Encircle Crushes</th>
+              </tr>
+            </thead>
+            <tbody id="end-stats-body"></tbody>
+          </table>
+          <div class="secondary-row">
+            <button id="btn-rematch" class="sec-btn">Rematch (R)</button>
+            <button id="btn-next-arena" class="sec-btn accent">Next Arena →</button>
+            <button id="btn-end-menu" class="sec-btn">Setup Menu</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer-note">
+      <span><strong>v1 — Dune Tactics</strong> · Rust <code>wasm32-unknown-unknown</code> + Canvas2D + Web Audio</span>
+      <span>Shortcuts: <code>Space/Esc</code> Pause · <code>R</code> Restart · <code>M</code> Mute · <a href="../index.html">Back to Competition Hub</a></span>
+    </div>
   </div>
+
+  <script type="module" src="./game.js"></script>
 </body>
 </html>

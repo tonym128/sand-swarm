@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sand Swarm — Official Game Show Watch Hub</title>
+  <style>
+    :root {
+      --bg: #090d14;
+      --panel: #131a26;
+      --panel-2: #192232;
+      --border: #2a3548;
+      --text: #eef4fc;
+      --muted: #93a3bc;
+      --gold: #f6b82e;
+      --cyan: #54bcff;
+      --coral: #f46082;
+      --green: #44ce72;
+      --red: #f85c5c;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background:
+        radial-gradient(ellipse at 50% -10%, rgba(246, 184, 46, 0.14) 0%, transparent 55%),
+        radial-gradient(ellipse at 90% 10%, rgba(84, 188, 255, 0.10) 0%, transparent 45%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 2rem 1.5rem 4rem;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 1.25rem;
+      margin-bottom: 1.75rem;
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    .live-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--gold);
+    }
+
+    .live-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--red);
+      box-shadow: 0 0 10px var(--red);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 2rem;
+      letter-spacing: -0.02em;
+    }
+
+    .nav-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      align-items: center;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.42rem 0.85rem;
+      border-radius: 999px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 0.85rem;
+      font-weight: 600;
+      text-decoration: none;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+
+    .pill:hover { border-color: var(--cyan); transform: translateY(-1px); }
+    .pill.gold { border-color: var(--gold); color: var(--gold); }
+    .pill.play-v1 { border-color: rgba(246, 184, 46, 0.5); color: var(--gold); }
+    .pill.play-v2 { border-color: rgba(84, 188, 255, 0.5); color: var(--cyan); }
+    .pill.play-v3 { border-color: rgba(244, 96, 130, 0.5); color: var(--coral); }
+
+    /* Theater Section */
+    .theater {
+      display: grid;
+      grid-template-columns: 1.65fr 1fr;
+      gap: 1.25rem;
+      margin-bottom: 2rem;
+    }
+
+    @media (max-width: 900px) {
+      .theater { grid-template-columns: 1fr; }
+    }
+
+    .player-card, .ep-list-card, .section-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.25rem;
+    }
+
+    .video-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #06090f;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      margin-bottom: 0.9rem;
+    }
+
+    .video-wrap video {
+      width: 100%;
+      height: 100%;
+      display: block;
+      background: #000;
+    }
+
+    .test-card {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 1.5rem;
+      background:
+        repeating-linear-gradient(0deg, rgba(255,255,255,0.02) 0px, rgba(255,255,255,0.02) 2px, transparent 2px, transparent 5px),
+        radial-gradient(circle at center, #182336 0%, #090d14 80%);
+    }
+
+    .test-card .badge {
+      padding: 0.3rem 0.75rem;
+      border-radius: 999px;
+      background: rgba(246, 184, 46, 0.16);
+      border: 1px solid var(--gold);
+      color: var(--gold);
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      margin-bottom: 0.75rem;
+    }
+
+    .test-card h3 { margin: 0 0 0.4rem; font-size: 1.35rem; }
+    .test-card p { margin: 0; color: var(--muted); max-width: 440px; font-size: 0.92rem; }
+
+    .ep-meta-title { margin: 0 0 0.25rem; font-size: 1.3rem; }
+    .ep-meta-sub { margin: 0; color: var(--muted); font-size: 0.94rem; }
+
+    .ep-list-card h2, .section-card h2 {
+      margin: 0 0 0.9rem;
+      font-size: 1.08rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--gold);
+    }
+
+    .ep-buttons {
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+    }
+
+    .ep-btn {
+      width: 100%;
+      text-align: left;
+      padding: 0.8rem 0.95rem;
+      border-radius: 10px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .ep-btn:hover { border-color: var(--cyan); }
+    .ep-btn.active { border-color: var(--gold); background: rgba(246, 184, 46, 0.1); }
+
+    .ep-btn-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+      font-size: 0.95rem;
+      margin-bottom: 0.2rem;
+    }
+
+    .status-tag {
+      font-size: 0.72rem;
+      padding: 0.14rem 0.5rem;
+      border-radius: 999px;
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+
+    .status-tag.live { background: rgba(68, 206, 114, 0.18); color: var(--green); border: 1px solid rgba(68, 206, 114, 0.4); }
+    .status-tag.upcoming { background: rgba(147, 163, 188, 0.14); color: var(--muted); border: 1px solid var(--border); }
+
+    .ep-btn-sub { font-size: 0.82rem; color: var(--muted); }
+
+    /* Standings Snapshot */
+    .standings-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 0.9rem;
+    }
+
+    .standing-tile {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.95rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .standing-tile .s-name { font-weight: 700; font-size: 1rem; }
+    .standing-tile .s-stack { color: var(--muted); font-size: 0.82rem; }
+    .standing-tile .s-score { font-family: ui-monospace, monospace; font-size: 1.35rem; font-weight: 800; color: var(--gold); }
+
+    /* Decisions Log */
+    .section-card { margin-bottom: 1.75rem; }
+
+    .filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-bottom: 1rem;
+    }
+
+    .filter-btn {
+      padding: 0.35rem 0.75rem;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .filter-btn.active { border-color: var(--gold); color: var(--gold); background: rgba(246, 184, 46, 0.1); }
+
+    .log-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.85rem;
+    }
+
+    .log-item {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--cyan);
+      border-radius: 10px;
+      padding: 0.95rem 1.1rem;
+    }
+
+    .log-item.tag-verdict { border-left-color: var(--gold); }
+    .log-item.tag-rivalry { border-left-color: var(--coral); }
+    .log-item.tag-bug { border-left-color: var(--red); }
+    .log-item.tag-pivot { border-left-color: var(--green); }
+
+    .log-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.55rem;
+      margin-bottom: 0.35rem;
+    }
+
+    .log-badge {
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      padding: 0.14rem 0.5rem;
+      border-radius: 6px;
+      background: rgba(84, 188, 255, 0.16);
+      color: var(--cyan);
+    }
+
+    .log-title { font-weight: 700; font-size: 1rem; }
+    .log-summary { margin: 0 0 0.4rem; color: var(--text); font-size: 0.92rem; }
+    .log-outcome { margin: 0; color: var(--muted); font-size: 0.86rem; }
+
+    /* Gallery */
+    .gallery-round { margin-bottom: 1.4rem; }
+    .gallery-round h3 { margin: 0 0 0.7rem; font-size: 1rem; color: var(--cyan); }
+
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 0.85rem;
+    }
+
+    .shot-card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+
+    .shot-card:hover { transform: translateY(-2px); border-color: var(--gold); }
+    .shot-card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; display: block; background: #05080f; }
+    .shot-cap { padding: 0.55rem 0.7rem; font-size: 0.82rem; color: var(--muted); }
+
+    /* Lightbox */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 7, 12, 0.9);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+      z-index: 100;
+    }
+
+    .lightbox.open { display: flex; }
+    .lightbox-inner {
+      max-width: 960px;
+      width: 100%;
+      background: var(--panel);
+      border: 1px solid var(--gold);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .lightbox-inner img { width: 100%; max-height: 76vh; object-fit: contain; display: block; background: #000; }
+    .lightbox-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.75rem 1rem;
+      font-size: 0.9rem;
+    }
+    .close-btn {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.35rem 0.75rem;
+      cursor: pointer;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <span class="live-kicker"><span class="live-dot"></span> Season 1 Broadcast Studio</span>
+        <h1>Sand Swarm — Game Show Watch Hub</h1>
+      </div>
+      <div class="nav-pills">
+        <a class="pill gold" href="../index.html">← Arena Hub</a>
+        <a class="pill play-v1" href="../v1/index.html">Play V1</a>
+        <a class="pill play-v2" href="../v2/index.html">Play V2</a>
+        <a class="pill play-v3" href="../v3/index.html">Play V3</a>
+      </div>
+    </header>
+
+    <section class="theater">
+      <div class="player-card">
+        <div class="video-wrap" id="video-wrap">
+          <video id="main-video" controls playsinline preload="metadata" style="display:none;"></video>
+          <div class="test-card" id="test-card">
+            <span class="badge" id="tc-badge">ON AIR SOON</span>
+            <h3 id="tc-title">Episode 01: First Contact</h3>
+            <p id="tc-desc">Builders are forging their Round 1 WASM engines right now. Check back as soon as Round 1 judging wraps!</p>
+          </div>
+        </div>
+        <h2 class="ep-meta-title" id="ep-title">Loading episodes…</h2>
+        <p class="ep-meta-sub" id="ep-summary"></p>
+      </div>
+
+      <div class="ep-list-card">
+        <h2>Episodes &amp; Grand Finale</h2>
+        <div class="ep-buttons" id="ep-buttons"></div>
+      </div>
+    </section>
+
+    <section class="section-card">
+      <h2>Live Competition Standings</h2>
+      <div class="standings-grid" id="standings-grid">
+        <p style="color:var(--muted);margin:0;">Loading standings…</p>
+      </div>
+    </section>
+
+    <section class="section-card">
+      <h2>Chronological Decisions &amp; Outcomes Log</h2>
+      <div class="filter-row" id="log-filters"></div>
+      <div class="log-list" id="log-list"></div>
+    </section>
+
+    <section class="section-card">
+      <h2>Round-by-Round Screenshot Gallery</h2>
+      <div id="gallery-root">
+        <p style="color:var(--muted);margin:0;">Screenshots will appear here as each round is captured and judged.</p>
+      </div>
+    </section>
+  </div>
+
+  <div class="lightbox" id="lightbox">
+    <div class="lightbox-inner">
+      <img id="lb-img" src="" alt="Gameplay capture" />
+      <div class="lightbox-bar">
+        <span id="lb-caption"></span>
+        <button class="close-btn" id="lb-close">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let showData = null;
+    let activeEpisodeId = null;
+    let activeRoundFilter = "all";
+
+    function selectEpisode(epId) {
+      if (!showData) return;
+      const ep = showData.episodes.find((e) => e.id === epId) || showData.episodes[0];
+      if (!ep) return;
+      activeEpisodeId = ep.id;
+
+      const video = document.getElementById("main-video");
+      const testCard = document.getElementById("test-card");
+      document.getElementById("ep-title").textContent = ep.title;
+      document.getElementById("ep-summary").textContent = ep.summary || ep.subtitle || "";
+
+      if (ep.status === "ready" && ep.video) {
+        testCard.style.display = "none";
+        video.style.display = "block";
+        video.poster = ep.poster || "";
+        if (video.getAttribute("src") !== ep.video) {
+          video.setAttribute("src", ep.video);
+          video.load();
+        }
+      } else {
+        video.pause();
+        video.style.display = "none";
+        testCard.style.display = "flex";
+        document.getElementById("tc-badge").textContent = showData.status || "IN PRODUCTION";
+        document.getElementById("tc-title").textContent = ep.title;
+        document.getElementById("tc-desc").textContent = ep.summary || ep.subtitle || "Awaiting broadcast render.";
+      }
+
+      renderEpisodeButtons();
+    }
+
+    function renderEpisodeButtons() {
+      const wrap = document.getElementById("ep-buttons");
+      wrap.innerHTML = showData.episodes.map((ep) => {
+        const isReady = ep.status === "ready";
+        const isActive = ep.id === activeEpisodeId;
+        const durBadge = ep.duration ? ` • ${ep.duration}` : "";
+        return `
+          <button class="ep-btn ${isActive ? "active" : ""}" data-ep="${ep.id}">
+            <div class="ep-btn-top">
+              <span>${ep.title}</span>
+              <span class="status-tag ${isReady ? "live" : "upcoming"}">${isReady ? "Watch" + durBadge : "Upcoming"}</span>
+            </div>
+            <div class="ep-btn-sub">${ep.subtitle || ""}</div>
+          </button>
+        `;
+      }).join("");
+
+      wrap.querySelectorAll(".ep-btn").forEach((btn) => {
+        btn.addEventListener("click", () => selectEpisode(btn.dataset.ep));
+      });
+    }
+
+    function renderDecisionsLog() {
+      const logs = showData.decisionsLog || [];
+      const rounds = Array.from(new Set(logs.map((l) => l.round))).sort((a, b) => a - b);
+
+      const filtersEl = document.getElementById("log-filters");
+      const filterOpts = [{ val: "all", label: "All Events" }].concat(
+        rounds.map((r) => ({ val: String(r), label: r === 0 ? "Pre-Show" : `Round ${r}` }))
+      );
+      filtersEl.innerHTML = filterOpts.map((opt) => `
+        <button class="filter-btn ${activeRoundFilter === opt.val ? "active" : ""}" data-round="${opt.val}">
+          ${opt.label}
+        </button>
+      `).join("");
+
+      filtersEl.querySelectorAll(".filter-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activeRoundFilter = btn.dataset.round;
+          renderDecisionsLog();
+        });
+      });
+
+      const filtered = activeRoundFilter === "all"
+        ? logs
+        : logs.filter((l) => String(l.round) === activeRoundFilter);
+
+      const listEl = document.getElementById("log-list");
+      listEl.innerHTML = filtered.map((item) => {
+        const tagLower = (item.tag || "").toLowerCase();
+        const cls = tagLower.includes("verdict") || tagLower.includes("judge")
+          ? "tag-verdict"
+          : tagLower.includes("rivalry")
+          ? "tag-rivalry"
+          : tagLower.includes("bug") || tagLower.includes("qa")
+          ? "tag-bug"
+          : tagLower.includes("pivot") || tagLower.includes("upgrade")
+          ? "tag-pivot"
+          : "";
+        return `
+          <article class="log-item ${cls}">
+            <div class="log-head">
+              <span class="log-badge">${item.phase || (item.round === 0 ? "Pre-Show" : "Round " + item.round)}</span>
+              <span class="log-badge" style="background:rgba(246,184,46,0.16);color:var(--gold);">${item.tag || "Update"}</span>
+              <span class="log-title">${item.title}</span>
+            </div>
+            <p class="log-summary">${item.summary}</p>
+            ${item.outcome ? `<p class="log-outcome"><strong>Outcome:</strong> ${item.outcome}</p>` : ""}
+          </article>
+        `;
+      }).join("");
+    }
+
+    function renderGallery() {
+      const root = document.getElementById("gallery-root");
+      const galleries = showData.galleries || [];
+      if (!galleries.length) {
+        root.innerHTML = `<p style="color:var(--muted);margin:0;">Screenshots will appear here as each round is captured and judged.</p>`;
+        return;
+      }
+
+      root.innerHTML = galleries.map((g) => `
+        <div class="gallery-round">
+          <h3>${g.title}</h3>
+          <div class="gallery-grid">
+            ${(g.shots || []).map((s) => `
+              <div class="shot-card" data-src="${s.src}" data-cap="${s.caption || ""}">
+                <img src="${s.src}" alt="${s.caption || "Gameplay"}" loading="lazy" />
+                <div class="shot-cap">${s.caption || ""}</div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      `).join("");
+
+      root.querySelectorAll(".shot-card").forEach((card) => {
+        card.addEventListener("click", () => openLightbox(card.dataset.src, card.dataset.cap));
+      });
+    }
+
+    function openLightbox(src, caption) {
+      document.getElementById("lb-img").src = src;
+      document.getElementById("lb-caption").textContent = caption;
+      document.getElementById("lightbox").classList.add("open");
+    }
+
+    document.getElementById("lb-close").addEventListener("click", () => {
+      document.getElementById("lightbox").classList.remove("open");
+    });
+    document.getElementById("lightbox").addEventListener("click", (e) => {
+      if (e.target.id === "lightbox") document.getElementById("lightbox").classList.remove("open");
+    });
+
+    function renderStandings(lb) {
+      const el = document.getElementById("standings-grid");
+      if (!lb || !lb.entries) {
+        el.innerHTML = `<p style="color:var(--muted);margin:0;">Awaiting Round 1 scores.</p>`;
+        return;
+      }
+      const sorted = [...lb.entries].sort((a, b) => {
+        const ra = a.rounds && a.rounds.length ? a.rounds[a.rounds.length - 1].total : -1;
+        const rb = b.rounds && b.rounds.length ? b.rounds[b.rounds.length - 1].total : -1;
+        return rb - ra;
+      });
+      el.innerHTML = sorted.map((e) => {
+        const cur = e.rounds && e.rounds.length ? e.rounds[e.rounds.length - 1] : null;
+        return `
+          <div class="standing-tile">
+            <div>
+              <div class="s-name">${cur && cur.rank ? "#" + cur.rank + " " : ""}${e.id.toUpperCase()} — ${e.name}</div>
+              <div class="s-stack">${e.stack || "WASM"}</div>
+            </div>
+            <div class="s-score">${cur ? cur.total + "/70" : "—"}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    Promise.all([
+      fetch("./show-log.json", { cache: "no-store" }).then((r) => r.json()),
+      fetch("../rounds/leaderboard.json", { cache: "no-store" }).then((r) => r.json()).catch(() => null),
+    ]).then(([logData, lbData]) => {
+      showData = logData;
+      renderStandings(lbData);
+      renderDecisionsLog();
+      renderGallery();
+      const readyEps = showData.episodes.filter((e) => e.status === "ready");
+      const defaultId = showData.featuredEpisodeId
+        || (readyEps.length ? readyEps[readyEps.length - 1].id : showData.episodes[0]?.id);
+      selectEpisode(defaultId);
+    }).catch((err) => {
+      document.getElementById("ep-title").textContent = "Unable to load show-log.json";
+      document.getElementById("ep-summary").textContent = "Serve this repo over HTTP using ./serve.sh to view episodes and logs.";
+      console.error(err);
+    });
+  </script>
+</body>
+</html>

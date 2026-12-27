@@ -3,35 +3,145 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sand Swarm — v3 (Placeholder)</title>
-  <style>
-    body {
-      margin: 0;
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
-      background: #0d1117;
-      color: #e6edf3;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    }
-    .box {
-      text-align: center;
-      padding: 2rem 2.5rem;
-      border: 1px solid #30363d;
-      border-radius: 12px;
-      background: #161b22;
-      max-width: 420px;
-    }
-    a { color: #f0b429; text-decoration: none; }
-    a:hover { text-decoration: underline; }
-    p { color: #8b949e; }
-  </style>
+  <title>SANDSTORM 3D — Sand Swarm Arena (v3)</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="box">
-    <h1>Version 3 (v3)</h1>
-    <p>Owned by Builder 3. Awaiting Round 1 WASM build.</p>
-    <p><a href="../index.html">&larr; Back to Competition Hub</a></p>
+  <canvas id="gl-canvas"></canvas>
+
+  <div class="top-left-nav">
+    <a class="hub-link" href="../index.html">← Hub</a>
+    <div class="brand-pill">SANDSTORM 3D · v3</div>
   </div>
+
+  <!-- Live Match HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div class="hud-center">
+        <div class="hud-meta-row">
+          <span id="hud-mode-label">1v1 Duel · Twin Monoliths</span>
+          <span class="hud-timer" id="hud-timer">03:00</span>
+          <span id="hud-fps">60 FPS</span>
+        </div>
+        <div class="sand-bar-track" id="sand-bar-track"></div>
+        <div class="faction-chips" id="faction-chips"></div>
+      </div>
+    </div>
+
+    <div class="hud-actions">
+      <button class="icon-btn" id="btn-cam" title="Cycle 3D Camera (V)">Cam: Iso</button>
+      <button class="icon-btn" id="btn-mute" title="Toggle SFX (M)">SFX: On</button>
+      <button class="icon-btn" id="btn-pause" title="Pause (Esc)">Pause</button>
+    </div>
+
+    <div id="encircle-banner">⚡ ENCIRCLEMENT CRUSH! ⚡</div>
+
+    <div class="hud-bottom">
+      <div class="controls-pill" id="hud-controls"></div>
+      <div class="controls-pill">
+        <span><kbd>Right-Drag</kbd> / <kbd>Q</kbd><kbd>E</kbd> Orbit</span>
+        <span><kbd>Scroll</kbd> Zoom</span>
+        <span><kbd>V</kbd> Camera</span>
+        <span><kbd>R</kbd> Restart</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Title & Setup Menu -->
+  <div id="menu-overlay" class="overlay">
+    <div class="card">
+      <div class="hero-header">
+        <h1 class="hero-title">SANDSTORM 3D</h1>
+        <p class="hero-sub">Sculpt 3D dunes. Pin rivals against monoliths. Encircle &amp; crush from the outside.</p>
+      </div>
+
+      <div class="tabs">
+        <button class="tab-btn active" id="tab-sp">SINGLE PLAYER (vs AI)</button>
+        <button class="tab-btn" id="tab-mp">LOCAL MULTIPLAYER (2–4P)</button>
+      </div>
+
+      <div class="section-label">Match Mode</div>
+      <div class="pill-row" id="mode-pills">
+        <button class="opt-btn selected" data-mode="0">1v1 Duel</button>
+        <button class="opt-btn" data-mode="1">3P Free-For-All</button>
+        <button class="opt-btn" data-mode="2">4P Free-For-All</button>
+        <button class="opt-btn" data-mode="3">2v2 Team Battle</button>
+      </div>
+
+      <div class="section-label">3D Diorama Arena</div>
+      <div class="arena-grid" id="arena-grid"></div>
+
+      <!-- Single Player Options -->
+      <div id="sp-options">
+        <div class="section-label">AI Difficulty</div>
+        <div class="pill-row" id="diff-pills">
+          <button class="opt-btn" data-diff="0">Casual</button>
+          <button class="opt-btn selected" data-diff="1">Tactical</button>
+          <button class="opt-btn" data-diff="2">Ruthless</button>
+        </div>
+      </div>
+
+      <!-- Multiplayer Options -->
+      <div id="mp-options" style="display:none;">
+        <div class="section-label">Players &amp; Local Controls (Click to toggle Human / AI)</div>
+        <div class="mp-slots" id="mp-slots"></div>
+      </div>
+
+      <div class="section-label">Match Timer</div>
+      <div class="pill-row" id="timer-pills">
+        <button class="opt-btn" data-time="120">2:00 Blitz</button>
+        <button class="opt-btn selected" data-time="180">3:00 Standard</button>
+        <button class="opt-btn" data-time="0">Unlimited (Annihilation)</button>
+      </div>
+
+      <button class="primary-btn" id="btn-start">Launch 3D Match</button>
+
+      <div class="tip-strip">
+        <strong>Direct Sand Physics:</strong> Grains pull straight toward your beacon with zero pathfinding — mound them against monoliths, sweep around flanks, and <strong>encircle</strong> enemy clusters for <strong>5×–7×</strong> faster crushes!
+      </div>
+    </div>
+  </div>
+
+  <!-- Pause Overlay -->
+  <div id="pause-overlay" class="overlay hidden">
+    <div class="card compact">
+      <h2 style="margin:0 0 8px; letter-spacing:0.08em;">PAUSED</h2>
+      <p style="margin:0 0 18px; color:var(--muted); font-size:13px;">The desert holds its breath.</p>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <button class="primary-btn" style="margin-top:0;" id="btn-resume">Resume Match</button>
+        <button class="secondary-btn" id="btn-pause-restart">Restart Match</button>
+        <button class="secondary-btn" id="btn-pause-cam">Cycle 3D Camera</button>
+        <button class="secondary-btn" id="btn-pause-menu">Return to Setup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Match Results Overlay -->
+  <div id="results-overlay" class="overlay hidden">
+    <div class="card">
+      <h2 class="results-title" id="results-title">VICTORY</h2>
+      <div class="results-sub" id="results-sub">Solar Gold wins by Annihilation · 01:42</div>
+      <table class="stats-table">
+        <thead>
+          <tr>
+            <th>Faction</th>
+            <th>Control</th>
+            <th>Sand Left</th>
+            <th>Encircle Kills</th>
+            <th>Clash Kills</th>
+            <th>Peak Dune</th>
+          </tr>
+        </thead>
+        <tbody id="results-tbody"></tbody>
+      </table>
+      <div class="btn-row">
+        <button class="primary-btn" id="btn-rematch">Rematch</button>
+        <button class="secondary-btn" id="btn-next-arena">Next Arena →</button>
+        <button class="secondary-btn" id="btn-results-menu">Change Setup</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="main.js"></script>
 </body>
 </html>

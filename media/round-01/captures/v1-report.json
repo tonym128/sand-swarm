@@ -1,0 +1,261 @@
+{
+  "entry": "v1",
+  "round": "01",
+  "steps": [
+    {
+      "action": "navigate",
+      "label": "load-title",
+      "title": "Dune Tactics — Sand Swarm v1 (Rust WASM)",
+      "wasmLoads": [
+        {
+          "method": "instantiate",
+          "bytes": 181591,
+          "ts": 57.700000047683716
+        }
+      ]
+    },
+    {
+      "action": "screenshot",
+      "label": "title-screen",
+      "file": "/home/tonym/Projects/games/pc/swarm/media/round-01/captures/v1-title.png"
+    },
+    {
+      "action": "clickSelector",
+      "label": "open-mp-tab",
+      "ok": true
+    },
+    {
+      "action": "screenshot",
+      "label": "mp-setup",
+      "file": "/home/tonym/Projects/games/pc/swarm/media/round-01/captures/v1-mp-setup.png"
+    },
+    {
+      "action": "clickSelector",
+      "label": "start-mp-match",
+      "ok": true
+    },
+    {
+      "action": "maneuver",
+      "label": "mp-play"
+    },
+    {
+      "action": "screenshot",
+      "label": "mp-live",
+      "file": "/home/tonym/Projects/games/pc/swarm/media/round-01/captures/v1-mp-live.png"
+    },
+    {
+      "action": "clickSelector",
+      "label": "back-to-menu",
+      "ok": true
+    },
+    {
+      "action": "clickSelector",
+      "label": "select-sp-tab",
+      "ok": true
+    },
+    {
+      "action": "clickText",
+      "label": "test-3p",
+      "clicked": {
+        "x": 565.5,
+        "y": 271.53125,
+        "text": "3P FFA"
+      }
+    },
+    {
+      "action": "clickText",
+      "label": "test-4p",
+      "clicked": {
+        "x": 714.5,
+        "y": 271.53125,
+        "text": "4P FFA"
+      }
+    },
+    {
+      "action": "clickText",
+      "label": "test-2v2",
+      "clicked": {
+        "x": 863.5,
+        "y": 271.53125,
+        "text": "2v2 Teams"
+      }
+    },
+    {
+      "action": "clickText",
+      "label": "select-1v1",
+      "clicked": {
+        "x": 416.5,
+        "y": 271.53125,
+        "text": "1v1 Duel"
+      }
+    },
+    {
+      "action": "clickSelector",
+      "label": "start-sp-1v1",
+      "ok": true
+    },
+    {
+      "action": "resetFps",
+      "label": "reset-fps-sp"
+    },
+    {
+      "action": "recordVideo",
+      "label": "record-sp-gameplay",
+      "video": {
+        "path": "/home/tonym/Projects/games/pc/swarm/media/round-01/captures/v1-gameplay.mp4",
+        "capturedRawFrames": 209,
+        "outputFrames": 302,
+        "fps": 30,
+        "probe": {
+          "codec_name": "h264",
+          "width": 1280,
+          "height": 720,
+          "pix_fmt": "yuv420p",
+          "r_frame_rate": "30/1",
+          "duration": "10.066667",
+          "side_data_list": [
+            {}
+          ]
+        }
+      }
+    },
+    {
+      "action": "measureFps",
+      "label": "measure-sp-fps",
+      "fps": {
+        "samples": 238,
+        "avgFps": 19.5,
+        "p10Fps": 15,
+        "minFps": 8.6,
+        "recentSamples": [
+          18.2,
+          21.3,
+          19.4,
+          18.2,
+          18.8,
+          21.3,
+          22,
+          18.2,
+          12,
+          8.8
+        ],
+        "wasmLoads": [
+          {
+            "method": "instantiate",
+            "bytes": 181591,
+            "ts": 57.700000047683716
+          }
+        ]
+      }
+    },
+    {
+      "action": "screenshot",
+      "label": "sp-hud-after-combat",
+      "file": "/home/tonym/Projects/games/pc/swarm/media/round-01/captures/v1-hud-action.png"
+    },
+    {
+      "action": "clickSelector",
+      "label": "test-pause",
+      "ok": true
+    },
+    {
+      "action": "clickSelector",
+      "label": "test-resume",
+      "ok": true
+    },
+    {
+      "action": "eval",
+      "label": "check-hook-1v1",
+      "value": {
+        "mode": "1v1",
+        "state": "playing",
+        "sandCounts": [
+          450,
+          63
+        ],
+        "fps": 30
+      }
+    },
+    {
+      "action": "eval",
+      "label": "quick-2v2",
+      "value": {
+        "mode": "2v2",
+        "map": "Pillars of Arrakis",
+        "state": "playing"
+      }
+    },
+    {
+      "action": "maneuver",
+      "label": "play-2v2"
+    },
+    {
+      "action": "screenshot",
+      "label": "2v2-battle",
+      "file": "/home/tonym/Projects/games/pc/swarm/media/round-01/captures/v1-2v2.png"
+    }
+  ],
+  "screenshots": [
+    "/home/tonym/Projects/games/pc/swarm/media/round-01/captures/v1-title.png",
+    "/home/tonym/Projects/games/pc/swarm/media/round-01/captures/v1-mp-setup.png",
+    "/home/tonym/Projects/games/pc/swarm/media/round-01/captures/v1-mp-live.png",
+    "/home/tonym/Projects/games/pc/swarm/media/round-01/captures/v1-combat.png",
+    "/home/tonym/Projects/games/pc/swarm/media/round-01/captures/v1-hud-action.png",
+    "/home/tonym/Projects/games/pc/swarm/media/round-01/captures/v1-2v2.png"
+  ],
+  "videos": [
+    {
+      "path": "/home/tonym/Projects/games/pc/swarm/media/round-01/captures/v1-gameplay.mp4",
+      "capturedRawFrames": 209,
+      "outputFrames": 302,
+      "fps": 30,
+      "probe": {
+        "codec_name": "h264",
+        "width": 1280,
+        "height": 720,
+        "pix_fmt": "yuv420p",
+        "r_frame_rate": "30/1",
+        "duration": "10.066667",
+        "side_data_list": [
+          {}
+        ]
+      }
+    }
+  ],
+  "fps": {
+    "samples": 238,
+    "avgFps": 19.5,
+    "p10Fps": 15,
+    "minFps": 8.6,
+    "recentSamples": [
+      18.2,
+      21.3,
+      19.4,
+      18.2,
+      18.8,
+      21.3,
+      22,
+      18.2,
+      12,
+      8.8
+    ],
+    "wasmLoads": [
+      {
+        "method": "instantiate",
+        "bytes": 181591,
+        "ts": 57.700000047683716
+      }
+    ]
+  },
+  "webglInfo": {
+    "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+  },
+  "telemetry": {
+    "consoleErrors": [],
+    "consoleWarnings": [],
+    "pageErrors": [],
+    "networkErrors": []
+  },
+  "ok": true
+}

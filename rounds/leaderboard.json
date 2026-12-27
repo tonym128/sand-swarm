@@ -1,5 +1,5 @@
 {
-  "currentRound": 0,
+  "currentRound": 1,
   "categories": [
     "fun",
     "gameplay",
@@ -12,24 +12,72 @@
   "entries": [
     {
       "id": "v1",
-      "name": "Version 1",
-      "tagline": "Awaiting Round 1 build",
-      "stack": "TBD",
-      "rounds": []
+      "name": "Dune Tactics",
+      "tagline": "High-density Rust WASM granular warfare with vortex encirclement",
+      "stack": "Rust WASM + Canvas2D + Web Audio",
+      "rounds": [
+        {
+          "round": 1,
+          "scores": {
+            "fun": 6,
+            "gameplay": 6,
+            "gameLoop": 6,
+            "replayability": 6,
+            "graphics": 5,
+            "funFactor": 5,
+            "changeOverTime": 6
+          },
+          "total": 40,
+          "rank": 3,
+          "summary": "Fastest engine (19.5 FPS) with top-notch encirclement rings & 2v2 HUD, held back by 720p viewport clipping, 4s mutual meltdowns, and sparse dot visuals."
+        }
+      ]
     },
     {
       "id": "v2",
-      "name": "Version 2",
-      "tagline": "Awaiting Round 1 build",
-      "stack": "TBD",
-      "rounds": []
+      "name": "PRISM SANDS",
+      "tagline": "2.5D lit & shaded crystal-sand swarm battleground",
+      "stack": "C++17 Emscripten WASM + WebGL2 2.5D + Web Audio",
+      "rounds": [
+        {
+          "round": 1,
+          "scores": {
+            "fun": 6,
+            "gameplay": 6,
+            "gameLoop": 7,
+            "replayability": 7,
+            "graphics": 7,
+            "funFactor": 7,
+            "changeOverTime": 7
+          },
+          "total": 47,
+          "rank": 2,
+          "summary": "Commercial-grade 2.5D crystal visuals and most complete SP/MP progression loop, throttled out of #1 by a 2.5 FPS per-frame SDF shader bottleneck and clamped 20 FPS HUD floor."
+        }
+      ]
     },
     {
       "id": "v3",
-      "name": "Version 3",
-      "tagline": "Awaiting Round 1 build",
-      "stack": "TBD",
-      "rounds": []
+      "name": "SANDSTORM 3D",
+      "tagline": "Sculpt 3D dunes, pin rivals against monoliths, and crush from the outside",
+      "stack": "Rust WASM + WebGL2 3D Diorama + Web Audio",
+      "rounds": [
+        {
+          "round": 1,
+          "scores": {
+            "fun": 7,
+            "gameplay": 7,
+            "gameLoop": 6,
+            "replayability": 7,
+            "graphics": 8,
+            "funFactor": 8,
+            "changeOverTime": 7
+          },
+          "total": 50,
+          "rank": 1,
+          "summary": "Round 1 leader! Unmistakable sunlit 3D diorama with vertical dune piling, orbitable cameras, and 10 FPS WebGL2 speed; needs real wall-pin crushes, docked banner, and grouped 2v2 HUD."
+        }
+      ]
     }
   ]
 }

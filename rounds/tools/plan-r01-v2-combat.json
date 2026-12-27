@@ -1,0 +1,22 @@
+{
+  "entry": "v2",
+  "round": "01",
+  "outDir": "media/round-01/captures",
+  "steps": [
+    { "action": "navigate", "url": "/v2/index.html", "waitMs": 1500, "label": "load-v2" },
+    { "action": "clickSelector", "selector": "#btn-start", "waitMs": 600, "label": "start-1v1" },
+    { "action": "maneuver", "durationMs": 16000, "label": "bring-swarms-into-combat" },
+    { "action": "resetFps", "label": "reset-fps" },
+    {
+      "action": "recordVideo",
+      "file": "v2-gameplay.mp4",
+      "midScreenshot": "v2-combat.png",
+      "durationMs": 10000,
+      "fps": 30,
+      "label": "record-active-combat"
+    },
+    { "action": "measureFps", "label": "measure-combat-fps" },
+    { "action": "screenshot", "file": "v2-hud-action.png", "label": "post-combat-hud" },
+    { "action": "eval", "expression": "window.__SAND_SWARM__ ? { sandCounts: window.__SAND_SWARM__.sandCounts, state: window.__SAND_SWARM__.state, fps: window.__SAND_SWARM__.fps } : null", "label": "check-combat-counts" }
+  ]
+}

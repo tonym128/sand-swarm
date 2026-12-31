@@ -24,6 +24,7 @@
 | Slot | Controls |
 |---|---|
 | **P1 (Crimson)** | **Mouse** cursor + **Hold Left-Click** for Blood Surge (or `W A S D` + `L-Shift`/`Space` when P3 is AI) |
+| **P1 on touch screens** | Drag a finger on the arena to steer; hold the on-screen **SURGE** button for Blood Surge (portrait or landscape) |
 | **P2 (Aureate)** | **Arrow Keys** (`↑ ↓ ← →`) + `R-Shift` / `Enter` for Blood Surge |
 | **P3 (Aether)** | `W A S D` + `L-Shift` for Blood Surge |
 | **P4 (Amethyst)** | `I J K L` + `Space` for Blood Surge |

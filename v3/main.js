@@ -1,5 +1,6 @@
 import { SandstormRenderer, FACTION_HEX, FACTION_NAMES } from './renderer.js';
 import { SandstormAudio } from './audio.js';
+import { setupMobile } from '../shared/mobile.js';
 
 const ARENAS = [
   { id: 0, name: 'Twin Monoliths', desc: 'Massive canyon obelisks & flank pillars' },
@@ -75,6 +76,11 @@ let mouseLeftDown = false;
 let isOrbitDragging = false;
 let lastDragX = 0;
 let lastDragY = 0;
+// Touch: one finger steers your beacon, two fingers orbit / pinch-zoom the camera,
+// and the on-screen SURGE button surges.
+let touchSurge = false;
+const activeTouches = new Map();
+let pinchPrev = null; // { cx, cy, dist }
 
 // DOM refs
 const canvas = document.getElementById('gl-canvas');
@@ -486,7 +492,7 @@ function handleHumanInputs(dt) {
       const hit = renderer.screenToFloor(mouseClientX, mouseClientY);
       if (hit) wasm.set_cursor(0, hit.x, hit.z);
     }
-    wasm.set_surge(0, mouseLeftDown ? 1 : 0);
+    wasm.set_surge(0, mouseLeftDown || touchSurge ? 1 : 0);
   }
   if ((mask & 2) !== 0) wasm.set_surge(1, keys.has('ShiftRight') || keys.has('Slash') ? 1 : 0);
   if ((mask & 4) !== 0) wasm.set_surge(2, keys.has('ShiftLeft') ? 1 : 0);
@@ -634,6 +640,73 @@ function setupUI() {
   });
 
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  const touchPinchState = () => {
+    const pts = [...activeTouches.values()];
+    const a = pts[0];
+    const b = pts[1];
+    return {
+      cx: (a.x + b.x) * 0.5,
+      cy: (a.y + b.y) * 0.5,
+      dist: Math.hypot(a.x - b.x, a.y - b.y),
+    };
+  };
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch') return;
+    e.preventDefault(); // no emulated mouse events, no page scroll / zoom
+    audio.unlock();
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+    activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activeTouches.size === 1) {
+      mouseClientX = e.clientX;
+      mouseClientY = e.clientY;
+      mouseActive = true;
+      pinchPrev = null;
+    } else if (activeTouches.size === 2) {
+      pinchPrev = touchPinchState();
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'touch' || !activeTouches.has(e.pointerId)) return;
+    activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activeTouches.size === 1) {
+      mouseClientX = e.clientX;
+      mouseClientY = e.clientY;
+      mouseActive = true;
+    } else if (activeTouches.size >= 2 && pinchPrev) {
+      const cur = touchPinchState();
+      renderer.orbitCamera(-(cur.cx - pinchPrev.cx) * 0.008, (cur.cy - pinchPrev.cy) * 0.006);
+      if (pinchPrev.dist > 0 && cur.dist > 0) {
+        renderer.zoomCamera((pinchPrev.dist - cur.dist) * 0.18);
+      }
+      pinchPrev = cur;
+    }
+  });
+
+  const endTouch = (e) => {
+    if (e.pointerType !== 'touch' || !activeTouches.has(e.pointerId)) return;
+    activeTouches.delete(e.pointerId);
+    pinchPrev = activeTouches.size >= 2 ? touchPinchState() : null;
+    if (activeTouches.size === 1) {
+      // Back to steering with the finger that stayed down.
+      const [p] = activeTouches.values();
+      mouseClientX = p.x;
+      mouseClientY = p.y;
+    }
+  };
+  canvas.addEventListener('pointerup', endTouch);
+  canvas.addEventListener('pointercancel', endTouch);
+
+  setupMobile({
+    isPlaying: () => state.screen === 'playing',
+    onSurge: (held) => {
+      touchSurge = held;
+      if (held) audio.unlock();
+    },
+    accent: '#ffb829',
+  });
 
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();

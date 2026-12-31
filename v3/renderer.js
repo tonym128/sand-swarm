@@ -1013,7 +1013,14 @@ export class SandstormRenderer {
     this.camPos = [ex, ey, ez];
 
     const aspect = this.canvas.width / Math.max(1, this.canvas.height);
-    const proj = mat4Perspective(0.68, aspect, 1.0, 420.0);
+    // Keep the arena's full width in view on narrow screens (phones in portrait):
+    // below 16:9, widen the vertical FOV so the horizontal FOV stays at the 16:9 value.
+    const DESIGN_ASPECT = 16 / 9;
+    const BASE_FOV_Y = 0.68;
+    const fovY = aspect >= DESIGN_ASPECT
+      ? BASE_FOV_Y
+      : Math.min(1.9, 2 * Math.atan(Math.tan(BASE_FOV_Y * 0.5) * DESIGN_ASPECT / aspect));
+    const proj = mat4Perspective(fovY, aspect, 1.0, 420.0);
     const view = mat4LookAt(this.camPos, [sx * 0.4, 0, 0], [0, 1, 0]);
     this.vp = mat4Mul(proj, view);
     this.invVP = mat4Invert(this.vp);

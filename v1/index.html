@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="stylesheet" href="../shared/mobile.css" />
   <title>Dune Tactics — Sand Swarm v1 (Rust WASM)</title>
   <style>
     :root {
@@ -15,13 +16,16 @@
       --emerald: #4ee884;
       --text: #f5efe6;
       --muted: #b0a394;
+      --vh: 100vh;
+      --chrome: 116px;
     }
+    @supports (height: 100dvh) { :root { --vh: 100dvh; } }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
     html, body {
       width: 100%;
-      height: 100vh;
+      height: var(--vh);
       overflow: hidden;
       background: radial-gradient(circle at 50% 25%, #2a2018 0%, #13100e 74%);
       color: var(--text);
@@ -31,7 +35,7 @@
 
     .shell {
       width: 100%;
-      height: 100vh;
+      height: var(--vh);
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -195,8 +199,8 @@
       flex: 1 1 auto;
       min-height: 0;
       aspect-ratio: 16 / 9;
-      max-width: min(1260px, 99vw, calc((100vh - 116px) * 1.7778));
-      max-height: calc(100vh - 116px);
+      max-width: min(1260px, 99vw, calc((var(--vh) - var(--chrome)) * 1.7778));
+      max-height: calc(var(--vh) - var(--chrome));
       border-radius: 12px;
       overflow: hidden;
       border: 1px solid rgba(248, 194, 62, 0.42);
@@ -209,6 +213,7 @@
       height: 100%;
       display: block;
       cursor: crosshair;
+      touch-action: none;
     }
 
     /* Hidden completely when idle — ZERO ghost capsule outline! */
@@ -578,6 +583,60 @@
     }
     .footer-note a { color: var(--gold); text-decoration: none; }
     .footer-note a:hover { text-decoration: underline; }
+
+    /* ---- Phones & small tablets: compact HUD, true 16:9 arena, full-screen menus ---- */
+    @media (max-width: 900px), (max-height: 560px) {
+      :root { --chrome: 96px; }
+      .shell { padding: 4px; gap: 4px; justify-content: flex-start; }
+      .footer-note { display: none; }
+      #hud { padding: 4px 8px; gap: 3px; border-radius: 8px; width: 100%; }
+      #hud .hud-brand, #hud-fps, #btn-restart { display: none; }
+      .hud-top-row { gap: 6px; }
+      .hud-center { flex: 1; justify-content: flex-start; }
+      #hud-timer { font-size: 14px; padding: 2px 8px; }
+      .hud-btn { padding: 6px 10px; font-size: 12px; }
+      #hud-bars { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 4px; }
+      .hud-card { padding: 2px 6px; }
+      .hud-card-top { font-size: 10.5px; margin-bottom: 2px; }
+      /* Size the arena from its width so it keeps 16:9 in portrait too. */
+      .stage {
+        flex: 0 0 auto;
+        width: min(100%, calc((var(--vh) - var(--chrome)) * 1.7778));
+        height: auto;
+        max-width: none;
+        max-height: none;
+        border-radius: 8px;
+      }
+      /* Menus, pause and results cover the whole screen, not just the small arena. */
+      .overlay { position: fixed; padding: 8px; }
+      .card { width: min(740px, 100%); max-height: 100%; padding: 12px 14px; }
+      .pause-card { width: min(350px, 100%); }
+      .title { font-size: 22px; }
+      .pill-btn { padding: 9px 8px; }
+      .map-btn { min-height: 40px; }
+      .toggle-btn { padding: 7px 10px; }
+      .mini-reset { padding: 5px 8px; }
+      .primary-btn { padding: 12px 14px; }
+    }
+    /* Short landscape screens: timer, buttons and sand bars share one HUD row. */
+    @media (max-height: 560px) and (orientation: landscape) {
+      :root { --chrome: 64px; }
+      #hud { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; row-gap: 3px; align-items: center; }
+      #hud.hidden { display: none; }
+      #hud-dom-bar { grid-column: 1 / -1; }
+      #hud-bars { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }
+    }
+    @media (orientation: portrait) and (max-width: 900px) {
+      .shell { justify-content: center; }
+    }
+    @media (max-width: 560px) {
+      .section-row, .mp-slots, .tips, .secondary-row { grid-template-columns: 1fr; }
+      .tabs .tab-btn { font-size: 11.5px; padding: 8px 6px; }
+      .stats-table { font-size: 11px; }
+      .stats-table th, .stats-table td { padding: 5px 4px; }
+      .card-header .hub-link { padding: 6px 10px; }
+    }
+    .touch-tip { margin: -2px 0 9px; font-size: 11.5px; color: #ffe394; }
   </style>
 </head>
 <body>
@@ -664,6 +723,8 @@
             <div class="tip"><strong>Encirclement Crush (×6–7):</strong> Frontal clashes hold steady; wrap around foes or pin them to stone to vaporize pockets!</div>
           </div>
 
+          <div class="touch-only touch-tip"><strong>Touch:</strong> drag on the arena to steer your swarm · hold the <strong>SURGE</strong> button for a burst · Pause and Sound are in the top bar.</div>
+
           <button id="btn-start" class="primary-btn">ENTER ARENA — 1V1 DUEL</button>
         </div>
       </div>
@@ -672,7 +733,7 @@
       <div id="pause-overlay" class="overlay hidden">
         <div class="card pause-card">
           <div class="title" style="font-size:24px;margin-bottom:6px;">PAUSED</div>
-          <div class="tagline" style="margin-bottom:14px;">Press Space or Esc to resume</div>
+          <div class="tagline" style="margin-bottom:14px;"><span class="no-touch">Press Space or Esc to resume</span><span class="touch-only">Tap Resume to carry on</span></div>
           <button id="btn-resume" class="primary-btn">RESUME MATCH</button>
           <button id="btn-pause-restart" class="sec-btn">Restart Arena (R)</button>
           <button id="btn-pause-menu" class="sec-btn">Return to Setup</button>

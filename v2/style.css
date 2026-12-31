@@ -18,6 +18,7 @@ html, body {
   position: relative;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -28,6 +29,8 @@ html, body {
 #game-canvas, #cursor-labels, #callout-layer {
   width: min(100vw, calc(100vh * 16 / 9));
   height: min(100vh, calc(100vw * 9 / 16));
+  width: min(100vw, calc(100dvh * 16 / 9));
+  height: min(100dvh, calc(100vw * 9 / 16));
 }
 
 #game-canvas {
@@ -304,6 +307,7 @@ html, body {
   box-shadow: 0 28px 90px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   padding: 22px 26px;
   max-height: 94vh;
+  max-height: 94dvh;
   overflow-y: auto;
 }
 
@@ -687,4 +691,46 @@ html, body {
   border-radius: 5px;
   padding: 1px 5px;
   font-size: 10px;
+}
+
+/* ---- Phones & small tablets ---- */
+@media (max-width: 900px), (max-height: 560px) {
+  /* Compact one-line HUD: Restart, Menu and graphics toggle stay in the Pause menu. */
+  #hud {
+    top: calc(4px + env(safe-area-inset-top, 0px));
+    left: 6px;
+    right: 6px;
+    gap: 6px;
+    padding: 4px 6px;
+    border-radius: 9px;
+  }
+  .hud-title-group, #hud-fps, #btn-quality, #btn-restart, #btn-menu, #hud .back-link { display: none; }
+  .hud-left { display: none; }
+  .hud-right { gap: 6px; }
+  .hud-clock-box { min-width: 0; }
+  #hud-timer { font-size: 13px; }
+  .hud-center { gap: 3px; }
+  .hud-players { gap: 4px; flex-wrap: wrap; }
+  .hud-player-card, .hud-team-pill { padding: 2px 5px; font-size: 10.5px; gap: 3px; }
+  .dom-bar { height: 5px; }
+  .hud-btn { padding: 6px 9px; font-size: 11.5px; }
+  #encirclement-banner { top: 44px; font-size: 10px; padding: 3px 12px; }
+
+  .overlay { padding: 8px; }
+  .panel { padding: 14px 14px; border-radius: 14px; max-height: 100%; }
+  .menu-panel { width: min(890px, 100%); }
+  .menu-header { flex-wrap: wrap; gap: 6px; }
+  .back-link { padding: 7px 12px; }
+  .hero-tagline { font-size: 12.5px; margin-bottom: 10px; }
+  .chip-btn { padding: 8px 12px; }
+  .toggle-btn { padding: 8px 12px; }
+  .cta-btn { padding: 12px 22px; }
+}
+@media (max-width: 560px) {
+  .tech-badge { display: none; }
+  .tab-btn { font-size: 12px; padding: 8px 6px; }
+  .stat-grid { grid-template-columns: repeat(2, 1fr); }
+  .sb-row { grid-template-columns: 1.4fr 1fr 1fr 0.8fr; padding: 6px 8px; font-size: 11px; }
+  .btn-row .cta-btn, .btn-row .sec-btn { flex: 1 1 100%; }
+  .menu-footer .cta-btn { flex: 1 1 100%; }
 }

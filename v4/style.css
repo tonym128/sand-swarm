@@ -30,6 +30,7 @@ html, body {
   position: relative;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -40,9 +41,11 @@ html, body {
   width: 100%;
   height: 100%;
   max-width: calc(100vh * 16 / 9);
+  max-width: calc(100dvh * 16 / 9);
   max-height: calc(100vw * 9 / 16);
   display: block;
   cursor: crosshair;
+  touch-action: none;
   box-shadow: 0 0 42px rgba(0, 0, 0, 0.85);
 }
 
@@ -776,4 +779,58 @@ html, body {
   justify-content: center;
   gap: 10px;
   margin-top: 4px;
+}
+
+/* ---- Phones & small tablets ---- */
+@media (max-width: 900px), (max-height: 560px) {
+  /* Compact one-line HUD: Restart, Menu and shader toggle stay in the Pause menu. */
+  #hud {
+    height: auto;
+    padding: 4px 6px;
+    padding-top: calc(4px + env(safe-area-inset-top, 0px));
+    gap: 6px;
+  }
+  .hud-left, #hud-fps, #btn-quality, #btn-restart, #btn-menu { display: none; }
+  .hud-right { gap: 6px; }
+  .hud-clock-box { min-width: 0; }
+  #hud-timer { font-size: 13px; }
+  .hud-center { gap: 3px; }
+  .hud-players { gap: 4px; flex-wrap: wrap; }
+  .player-chip, .team-chip { padding: 1px 5px; font-size: 10.5px; gap: 3px; }
+  .dom-bar { height: 5px; }
+  .team-val { font-size: 12px; }
+  .team-sub { display: none; }
+  .hud-btn { padding: 6px 9px; font-size: 11.5px; }
+
+  /* Menus scroll instead of being cut off. */
+  .overlay { padding: 8px; }
+  .menu-panel {
+    width: min(1040px, 100%);
+    max-height: 100%;
+    overflow-y: auto;
+    padding: 14px;
+  }
+  .compact-panel { width: min(390px, 100%); padding: 18px; }
+  .results-panel { width: min(640px, 100%); max-height: 100%; overflow-y: auto; padding: 16px; }
+  .menu-header { flex-wrap: wrap; gap: 6px; }
+  .back-link { padding: 7px 12px; }
+  .pill-btn, .chip-btn { padding: 9px 6px; }
+  .slot-toggle { padding: 8px 12px; }
+  .cta-btn { padding: 12px 22px; }
+  .btn-row { flex-wrap: wrap; }
+  .menu-footer { flex-wrap: wrap; gap: 8px; }
+  .hero-title { font-size: 28px; }
+  .hero-tagline { font-size: 12.5px; }
+}
+@media (max-width: 760px) {
+  .menu-grid { grid-template-columns: 1fr; gap: 10px; }
+}
+@media (max-width: 560px) {
+  .tech-badge, .wildcard-seal { display: none; }
+  .tab-btn { font-size: 12px; padding: 8px 6px; }
+  .pill-grid { grid-template-columns: repeat(2, 1fr); }
+  .arena-grid { grid-template-columns: repeat(2, 1fr); }
+  .stat-row { padding: 6px 6px; font-size: 10.5px; gap: 2px; }
+  .btn-row .cta-btn, .btn-row .sec-btn { flex: 1 1 100%; }
+  .menu-footer .cta-btn { flex: 1 1 100%; }
 }

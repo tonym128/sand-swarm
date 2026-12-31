@@ -23,6 +23,7 @@
 | Slot | Controls |
 |---|---|
 | **P1 (Cyan)** | **Mouse** cursor + **Hold Left-Click** for Prism Surge (or `W A S D` + `Space`/`L-Shift`) |
+| **P1 on touch screens** | Drag a finger on the arena to steer; hold the on-screen **SURGE** button for Prism Surge (portrait or landscape) |
 | **P2 (Crimson)** | **Arrow Keys** (`↑ ↓ ← →`) + `Right Shift` / `Enter` for Prism Surge |
 | **P3 (Amber)** | `W A S D` + `Left Shift` for Prism Surge |
 | **P4 (Violet)** | `I J K L` + `Space` for Prism Surge |

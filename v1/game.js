@@ -1,4 +1,5 @@
 import { DuneAudio } from './audio.js';
+import { setupMobile } from '../shared/mobile.js';
 
 const MAPS = [
   { id: 0, name: 'Pillars of Arrakis', desc: 'Symmetrical monoliths & central ring for sweeping flanks.' },
@@ -71,6 +72,7 @@ class DuneTacticsApp {
     // Input state
     this.keys = new Set();
     this.mouseDown = false;
+    this.touchSurge = false; // on-screen SURGE button (touch screens)
     this.humanCursors = [
       { x: 145, y: 315 },
       { x: 975, y: 315 },
@@ -450,7 +452,8 @@ class DuneTacticsApp {
       'touchstart',
       (e) => {
         this.audio.unlock();
-        this.mouseDown = true;
+        // Touch steers only. Surge comes from the on-screen SURGE button, so a
+        // finger on the sand no longer burns the whole surge bar.
         if (this.state === 'playing' && e.touches.length > 0) {
           e.preventDefault();
           updatePointer(e.touches[0].clientX, e.touches[0].clientY);
@@ -460,6 +463,15 @@ class DuneTacticsApp {
     );
     window.addEventListener('touchend', () => {
       this.mouseDown = false;
+    });
+
+    setupMobile({
+      isPlaying: () => this.state === 'playing',
+      onSurge: (held) => {
+        this.touchSurge = held;
+        if (held) this.audio.unlock();
+      },
+      accent: '#f8c23e',
     });
 
     window.addEventListener('keydown', (e) => {
@@ -501,7 +513,7 @@ class DuneTacticsApp {
           this.humanCursors[0].y = Math.max(14, Math.min(this.fbHeight - 14, this.humanCursors[0].y + (dy / len) * spd));
         }
       }
-      if (this.mouseDown || (this.setupTab === 'sp' && shiftHeld)) focusMask |= 1;
+      if (this.mouseDown || this.touchSurge || (this.setupTab === 'sp' && shiftHeld)) focusMask |= 1;
       this.wasm.set_cursor(0, this.humanCursors[0].x, this.humanCursors[0].y);
     }
 

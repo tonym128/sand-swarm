@@ -1,6 +1,7 @@
 import createPrismSands from '../prism_sands.js';
 import { PrismRenderer, WORLD_W, WORLD_H, FACTION_COLORS } from './renderer.js';
 import { PrismAudio } from './audio.js';
+import { setupMobile } from '../../shared/mobile.js';
 
 const MODES = [
   { id: '1v1', idx: 0, label: '1v1 Duel',  players: 2, desc: 'Head-to-head tactical duel' },
@@ -60,6 +61,7 @@ class PrismSandsApp {
     // Input state
     this.keys = new Set();
     this.mouseDown = false;
+    this.touchSurge = false; // on-screen SURGE button (touch screens)
     this.mouseWorld = { x: WORLD_W * 0.25, y: 386, active: false };
     this.cursors = [
       { x: 160, y: 386 },
@@ -329,10 +331,20 @@ class PrismSandsApp {
     this.canvas.addEventListener('pointermove', (e) => updatePointer(e.clientX, e.clientY));
     this.canvas.addEventListener('pointerdown', (e) => {
       this.audio.unlock();
-      if (e.button === 0) this.mouseDown = true;
+      // Touch steers only; Surge on touch screens is the on-screen SURGE button.
+      if (e.button === 0 && e.pointerType !== 'touch') this.mouseDown = true;
+      if (e.pointerType === 'touch') e.preventDefault();
       updatePointer(e.clientX, e.clientY);
     });
-    window.addEventListener('pointerup', () => { this.mouseDown = false; });
+    window.addEventListener('pointerup', (e) => { if (e.pointerType !== 'touch') this.mouseDown = false; });
+    setupMobile({
+      isPlaying: () => this.state === 'playing',
+      onSurge: (held) => {
+        this.touchSurge = held;
+        if (held) this.audio.unlock();
+      },
+      accent: '#29e3ff',
+    });
     window.addEventListener('blur', () => { this.mouseDown = false; this.keys.clear(); });
 
     window.addEventListener('keydown', (e) => {
@@ -478,7 +490,7 @@ class PrismSandsApp {
           if (this.keys.has('KeyW')) ky -= 1;
           if (this.keys.has('KeyS')) ky += 1;
         }
-        surgeWanted = this.mouseDown || (allowWasdP1 && (this.keys.has('Space') || this.keys.has('ShiftLeft')));
+        surgeWanted = this.mouseDown || this.touchSurge || (allowWasdP1 && (this.keys.has('Space') || this.keys.has('ShiftLeft')));
         if (kx !== 0 || ky !== 0) {
           const len = Math.hypot(kx, ky);
           const spd = baseSpeed * (this.keys.has('ShiftLeft') ? boostMult : 1.0);

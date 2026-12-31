@@ -23,6 +23,7 @@
 
 ## Controls
 - **Single-Player:** Move cursor with **Mouse** (or Touch / optional WASD). Hold **Left-Click** for Tactical Surge.
+- **Phones & tablets (portrait or landscape):** Drag a finger on the arena to steer; hold the on-screen **SURGE** button for Tactical Surge. Pause and Sound are in the top bar.
 - **Local Multiplayer (2–4 Humans + optional AI fill):**
   - **P1:** Mouse / Touch (`Hold Click` = Tactical Surge)
   - **P2:** `W A S D` (`Shift` = Dash & Tactical Surge)

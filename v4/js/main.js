@@ -3,6 +3,7 @@
 
 import { ForgeRenderer, WORLD_W, WORLD_H, PLAY_TOP, FACTION_PALETTE } from './renderer.js';
 import { ForgeAudio } from './audio.js';
+import { setupMobile } from '../../shared/mobile.js';
 
 const MODES = [
   { id: '1v1', idx: 0, label: '1v1 Duel',  players: 2, desc: 'Head-to-head obsidian duel' },
@@ -127,6 +128,7 @@ class BloodforgeApp {
     // Input state
     this.keys = new Set();
     this.mouseDown = false;
+    this.touchSurge = false; // on-screen SURGE button (touch screens)
     this.mouseWorld = { x: 220, y: 385, active: false };
     this.cursors = [
       { x: 155, y: 385 },
@@ -269,14 +271,27 @@ class BloodforgeApp {
     };
     this.canvas.addEventListener('pointermove', updateMouse);
     this.canvas.addEventListener('pointerdown', (e) => {
-      if (e.button === 0) {
+      if (e.pointerType === 'touch') {
+        // Touch steers only; Surge on touch screens is the on-screen SURGE button.
+        e.preventDefault();
+        this.audio.unlock();
+        updateMouse(e);
+      } else if (e.button === 0) {
         this.mouseDown = true;
         this.audio.unlock();
         updateMouse(e);
       }
     });
     window.addEventListener('pointerup', (e) => {
-      if (e.button === 0) this.mouseDown = false;
+      if (e.button === 0 && e.pointerType !== 'touch') this.mouseDown = false;
+    });
+    setupMobile({
+      isPlaying: () => this.state === 'playing',
+      onSurge: (held) => {
+        this.touchSurge = held;
+        if (held) this.audio.unlock();
+      },
+      accent: '#ff2e4c',
     });
 
     window.addEventListener('keydown', (e) => {
@@ -595,7 +610,7 @@ class BloodforgeApp {
             this.mouseWorld.y = cy;
           }
         }
-        surge = this.mouseDown || this.keys.has('ShiftLeft') || this.keys.has('Space');
+        surge = this.mouseDown || this.touchSurge || this.keys.has('ShiftLeft') || this.keys.has('Space');
       } else if (p === 1) {
         let kx = 0, ky = 0;
         if (this.keys.has('ArrowLeft')) kx -= 1;
@@ -726,6 +741,10 @@ class BloodforgeApp {
     const rect = this.canvas.getBoundingClientRect();
     const sx = rect.width / WORLD_W;
     const sy = rect.height / WORLD_H;
+    // The label layers cover the whole stage; offset by where the (letterboxed) canvas sits.
+    const layerRect = this.cursorLayer.getBoundingClientRect();
+    const ox = rect.left - layerRect.left;
+    const oy = rect.top - layerRect.top;
 
     for (let p = 0; p < numP && p < this.cursorTagEls.length; p++) {
       const tag = this.cursorTagEls[p];
@@ -737,7 +756,7 @@ class BloodforgeApp {
       const cx = fb[pf + 0];
       const cy = fb[pf + 1];
       tag.style.display = 'block';
-      tag.style.transform = `translate(${(cx * sx).toFixed(1)}px, ${(cy * sy - 28).toFixed(1)}px)`;
+      tag.style.transform = `translate(${(ox + cx * sx).toFixed(1)}px, ${(oy + cy * sy - 28).toFixed(1)}px)`;
     }
 
     for (let h = 0; h < 2 && h < this.calloutEls.length; h++) {
@@ -755,7 +774,7 @@ class BloodforgeApp {
             ? `ANVIL PIN ×${mult.toFixed(1)}!`
             : `FLANK ×${mult.toFixed(1)}`;
         el.className = 'callout-pill ' + (tier >= 2.5 ? 'c-crush' : tier >= 1.5 ? 'c-anvil' : 'c-flank');
-        el.style.transform = `translate(${(hx * sx).toFixed(1)}px, ${(hy * sy).toFixed(1)}px)`;
+        el.style.transform = `translate(${(ox + hx * sx).toFixed(1)}px, ${(oy + hy * sy).toFixed(1)}px)`;
       } else {
         el.style.display = 'none';
       }

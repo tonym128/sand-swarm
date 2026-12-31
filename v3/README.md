@@ -22,6 +22,7 @@ Every grain of sand pulls **directly toward its player's 3D beacon** with **zero
 - **Cycle Camera Preset:** `V` (*Isometric 3D* → *Low Dramatic* → *Tactical High*)
 - **Pause / Resume:** `Esc` or `Space`
 - **Quick Restart:** `R`
+- **Phones & tablets:** Drag one finger to steer the beacon, two fingers to orbit and pinch-zoom the camera, and hold the on-screen **SURGE** button for Sandstorm Surge.
 - **Mute SFX:** `M`
 
 ### Local Multiplayer (2–4 Players Shared Screen)

@@ -34,8 +34,10 @@ html, body {
   inset: 0;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   display: block;
   cursor: crosshair;
+  touch-action: none;
 }
 
 /* Top corner navigation */
@@ -341,6 +343,7 @@ html, body {
 .card {
   width: min(760px, 95vw);
   max-height: 97vh;
+  max-height: 97dvh;
   overflow-y: auto;
   background: var(--panel);
   border: 1px solid var(--border);
@@ -687,4 +690,56 @@ html, body {
 
 .btn-row .secondary-btn {
   flex: 1;
+}
+
+/* ---- Phones & small tablets ---- */
+html.touch-ui .hud-bottom .controls-pill { display: none; }
+
+@media (max-width: 900px), (max-height: 560px) {
+  body:has(#hud:not(.hidden)) .top-left-nav { display: none; }
+  .top-left-nav { top: 8px; left: 8px; }
+  .brand-pill { display: none; }
+  #hud { padding: 6px 8px; padding-top: calc(6px + env(safe-area-inset-top, 0px)); }
+  .hud-actions { top: calc(6px + env(safe-area-inset-top, 0px)); right: 8px; gap: 6px; }
+  #btn-cam { display: none; }
+  .icon-btn { padding: 7px 10px; font-size: 11.5px; }
+  .hud-top { gap: 4px; align-items: flex-start; }
+  #encircle-banner { align-self: center; }
+  .hud-center {
+    min-width: 0;
+    width: calc(100% - 150px);
+    padding: 5px 9px;
+    border-radius: 10px;
+  }
+  .hud-meta-row { margin-bottom: 4px; font-size: 10.5px; gap: 6px; }
+  .hud-timer { font-size: 13px; }
+  .sand-bar-track { height: 6px; margin-bottom: 4px; }
+  .faction-chips { gap: 4px; justify-content: flex-start; }
+  .faction-chip { font-size: 10.5px; padding: 2px 6px; gap: 4px; }
+  .team-totals-row { font-size: 10px; margin-bottom: 3px; }
+  .hud-bottom { padding-right: 96px; }
+  .surge-pill { padding: 4px 8px; }
+
+  .overlay { padding: 8px; }
+  .card { width: min(760px, 100%); max-height: 100%; padding: 12px 14px; }
+  .opt-btn { padding: 9px 8px; min-width: 96px; }
+  .arena-card { padding: 8px 9px; }
+  .slot-toggle, .mini-reset-btn { padding: 7px 10px; }
+  .primary-btn { padding: 13px 18px; }
+  .btn-row { flex-wrap: wrap; }
+}
+/* Narrow portrait: put the scoreboard under the Sound / Pause buttons. */
+@media (max-width: 600px) {
+  .hud-top { padding-top: 40px; }
+  .hud-center { width: 100%; }
+  #hud-mode-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hero-title { font-size: 24px; }
+  .tab-btn { font-size: 11px; padding: 8px 4px; }
+  .arena-grid { grid-template-columns: repeat(2, 1fr); }
+  .mp-slots { grid-template-columns: 1fr; }
+  .streak-strip { flex-wrap: wrap; }
+  .stats-table { font-size: 10.5px; }
+  .stats-table th { font-size: 9px; padding: 5px 3px; letter-spacing: 0.02em; }
+  .stats-table td { padding: 6px 3px; }
+  .btn-row .primary-btn, .btn-row .secondary-btn { flex: 1 1 100%; }
 }
